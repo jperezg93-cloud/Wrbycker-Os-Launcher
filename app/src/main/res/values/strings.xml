@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">wrbycker OS</string>
+    <string name="brand_name">wrbycker</string>
+    <string name="brand_descriptor">SOFTWARE · IA · CREATIVIDAD</string>
+    <string name="brand_philosophy">No porque se haga igual, va a ser igual.</string>
+    <string name="brand_author">Created by Jael · wrbycker</string>
+    <string name="studio_title">wrbycker studio</string>
+    <string name="search_placeholder">Buscar apps, 24*7 o web</string>
+    <string name="drawer_grouped_label">Agrupado</string>
+    <string name="drawer_az_label">A–Z</string>
+    <string name="pulse_title">wrbycker pulse</string>
+    <string name="deep_focus_label">DEEP FOCUS</string>
+    <string name="audit_button_label">Revisar y pulir pantalla</string>
+</resources>

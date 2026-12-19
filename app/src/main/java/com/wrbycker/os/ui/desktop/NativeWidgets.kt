@@ -1,0 +1,938 @@
+package com.wrbycker.os.ui.desktop
+
+import android.view.KeyEvent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryStd
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.wrbycker.os.core.theme.JetBrainsMonoFontFamily
+import com.wrbycker.os.core.theme.LocalWrbyckerPalette
+import com.wrbycker.os.core.theme.SilkscreenDotFontFamily
+import com.wrbycker.os.core.theme.WrbyckerCardContainer
+import com.wrbycker.os.domain.LauncherUiState
+import com.wrbycker.os.domain.model.NativeWidgetType
+import com.wrbycker.os.engine.AppWidgetHostBridge
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun NativeWidgetRenderer(
+    widgetType: NativeWidgetType,
+    state: LauncherUiState,
+    onEditWeather: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onToggleDeepFocus: () -> Unit,
+    onDispatchMediaKey: (Int) -> Unit,
+    onToggleTorch: () -> Unit,
+    onOpenWidgets: () -> Unit,
+    onOpenStudio: () -> Unit,
+    onAddNote: (String) -> Unit,
+    onToggleNote: (String) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when (widgetType) {
+        NativeWidgetType.AT_A_GLANCE -> AtAGlanceWidget(
+            state = state,
+            onEditWeather = onEditWeather,
+            onRequestCalendarPermission = onRequestCalendarPermission,
+            modifier = modifier
+        )
+
+        NativeWidgetType.NEURAL_CORE -> NeuralCoreWidget(
+            deepFocusActive = state.config.deepFocusActive,
+            onToggleDeepFocus = onToggleDeepFocus,
+            modifier = modifier
+        )
+
+        NativeWidgetType.MUSIC_EXPRESSIVE -> MusicExpressiveWidget(
+            state = state,
+            onDispatchMediaKey = onDispatchMediaKey,
+            modifier = modifier
+        )
+
+        NativeWidgetType.CLOCK_MATRIX -> ClockMatrixWidget(modifier = modifier)
+
+        NativeWidgetType.CHECKLIST_NOTES -> ChecklistNotesWidget(
+            state = state,
+            onAddNote = onAddNote,
+            onToggleNote = onToggleNote,
+            onDeleteNote = onDeleteNote,
+            modifier = modifier
+        )
+
+        NativeWidgetType.QUICK_CONTROLS -> QuickControlsWidget(
+            isTorchOn = state.isTorchOn,
+            onToggleTorch = onToggleTorch,
+            onOpenWidgets = onOpenWidgets,
+            onOpenStudio = onOpenStudio,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+fun WidgetStackRenderer(
+    widgets: List<NativeWidgetType>,
+    activeIndex: Int,
+    state: LauncherUiState,
+    editingActive: Boolean = false,
+    onCycleStack: (Int) -> Unit,
+    onEditWeather: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    onToggleDeepFocus: () -> Unit,
+    onDispatchMediaKey: (Int) -> Unit,
+    onToggleTorch: () -> Unit,
+    onOpenWidgets: () -> Unit,
+    onOpenStudio: () -> Unit,
+    onAddNote: (String) -> Unit,
+    onToggleNote: (String) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val safeList = widgets.ifEmpty { listOf(NativeWidgetType.MUSIC_EXPRESSIVE) }
+    val safeIdx = activeIndex.coerceIn(0, safeList.lastIndex)
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(safeList, safeIdx, editingActive) {
+                if (editingActive) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        if (dragAccum < -45f) onCycleStack(1)
+                        else if (dragAccum > 45f) onCycleStack(-1)
+                        dragAccum = 0f
+                    },
+                    onDragCancel = { dragAccum = 0f },
+                    onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount }
+                )
+            }
+    ) {
+        NativeWidgetRenderer(
+            widgetType = safeList[safeIdx],
+            state = state,
+            onEditWeather = onEditWeather,
+            onRequestCalendarPermission = onRequestCalendarPermission,
+            onToggleDeepFocus = onToggleDeepFocus,
+            onDispatchMediaKey = onDispatchMediaKey,
+            onToggleTorch = onToggleTorch,
+            onOpenWidgets = onOpenWidgets,
+            onOpenStudio = onOpenStudio,
+            onAddNote = onAddNote,
+            onToggleNote = onToggleNote,
+            onDeleteNote = onDeleteNote,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (safeList.size > 1) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 10.dp, end = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.background.copy(alpha = 0.55f))
+                    .clickable { onCycleStack(1) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                safeList.indices.forEach { idx ->
+                    Box(
+                        modifier = Modifier
+                            .size(if (idx == safeIdx) 6.dp else 4.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (idx == safeIdx) palette.primaryAccent
+                                else palette.onSurfaceMuted.copy(alpha = 0.5f)
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AtAGlanceWidget(
+    state: LauncherUiState,
+    onEditWeather: () -> Unit,
+    onRequestCalendarPermission: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val dateLabel = remember {
+        SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("es-MX")).format(Date()).replaceFirstChar { it.uppercase() }
+    }
+    val weather = state.config.manualWeather
+
+    WrbyckerCardContainer(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_at_a_glance")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dateLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.onSurface,
+                    maxLines = 1
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.primaryAccent.copy(alpha = 0.14f))
+                            .clickable(onClick = onEditWeather)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.WbSunny,
+                            contentDescription = "Editar clima",
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "${weather.tempCelsius}°C",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.onSurface
+                        )
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (state.telemetry.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryStd,
+                            contentDescription = "Batería",
+                            tint = palette.secondaryAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "${state.telemetry.batteryPercent}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.onSurface
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !state.hasCalendarPermission, onClick = onRequestCalendarPermission),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarToday,
+                    contentDescription = "Calendario",
+                    tint = palette.secondaryAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+                val eventText = when {
+                    state.nextCalendarEvent != null -> "${state.nextCalendarEvent.formattedTime} · ${state.nextCalendarEvent.title}"
+                    state.hasCalendarPermission -> "${weather.city} · ${weather.condition}"
+                    else -> "Toca para mostrar tu próximo evento"
+                }
+                Text(
+                    text = eventText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.onSurface.copy(alpha = 0.90f),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeuralCoreWidget(
+    deepFocusActive: Boolean,
+    onToggleDeepFocus: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    WrbyckerCardContainer(
+        accentBorder = deepFocusActive,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_neural_core")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (deepFocusActive) palette.secondaryAccent else palette.primaryAccent)
+                    )
+                    Text(
+                        text = "NEURAL CORE",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.onSurfaceMuted
+                    )
+                }
+                Text(
+                    text = if (deepFocusActive) "ON" else "120HZ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (deepFocusActive) palette.secondaryAccent else palette.onSurfaceMuted,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(palette.background.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (deepFocusActive) "Enfoque Activo" else "Control Humano",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.onSurface,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = if (deepFocusActive) "Interfaz limpia para trabajo profundo." else "Claridad y utilidad sin ruido.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onSurfaceMuted,
+                    maxLines = 2
+                )
+            }
+
+            Surface(
+                onClick = onToggleDeepFocus,
+                shape = RoundedCornerShape(16.dp),
+                color = if (deepFocusActive) palette.secondaryAccent else palette.primaryAccent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("deep_focus_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = "Deep Focus",
+                        tint = if (deepFocusActive) palette.background else palette.onAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (deepFocusActive) "SALIR FOCUS" else "DEEP FOCUS",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (deepFocusActive) palette.background else palette.onAccent,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicExpressiveWidget(
+    state: LauncherUiState,
+    onDispatchMediaKey: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val media = state.activeMedia
+    val isPlaying = media.isPlaying || state.isMusicActive
+    val titleText = media.title.ifBlank { "Música Expressive" }
+    val subtitleText = when {
+        media.artist.isNotBlank() -> media.artist
+        isPlaying -> "Reproduciendo audio"
+        !state.isNotificationAccessGranted -> "Sin reproducción activa"
+        else -> "Control activo"
+    }
+
+    WrbyckerCardContainer(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_music_expressive")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    val artBmp = remember(media.albumArt) { media.albumArt?.asImageBitmap() }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.primaryAccent.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (artBmp != null) {
+                            Image(
+                                bitmap = artBmp,
+                                contentDescription = titleText,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.GraphicEq,
+                                contentDescription = "Audio",
+                                tint = palette.primaryAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = palette.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = subtitleText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.onSurfaceMuted,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onDispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) },
+                        modifier = Modifier.testTag("media_prev_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipPrevious,
+                            contentDescription = "Anterior",
+                            tint = palette.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onDispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) },
+                        modifier = Modifier.testTag("media_play_pause_button")
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = "Reproducir o pausar",
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onDispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) },
+                        modifier = Modifier.testTag("media_next_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SkipNext,
+                            contentDescription = "Siguiente",
+                            tint = palette.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            if (media.durationMs > 0L) {
+                LinearProgressIndicator(
+                    progress = { media.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape),
+                    color = palette.secondaryAccent,
+                    trackColor = palette.onSurfaceMuted.copy(alpha = 0.22f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClockMatrixWidget(modifier: Modifier = Modifier) {
+    val palette = LocalWrbyckerPalette.current
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    val date = Date(nowMs)
+    val hourMin = SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
+    val secs = SimpleDateFormat("ss", Locale.getDefault()).format(date)
+    val dayStr = SimpleDateFormat("dd · MM", Locale.getDefault()).format(date)
+
+    WrbyckerCardContainer(
+        shape = RoundedCornerShape(28.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_clock_matrix")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "wb · clock",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.onSurface.copy(alpha = 0.88f)
+            )
+            Text(
+                text = hourMin,
+                fontFamily = SilkscreenDotFontFamily,
+                fontSize = 26.sp,
+                color = palette.onSurface,
+                maxLines = 1
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = dayStr,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.onSurfaceMuted
+                )
+                Text(
+                    text = ":${secs}",
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (palette.isDark) palette.secondaryAccent else palette.primaryAccent
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChecklistNotesWidget(
+    state: LauncherUiState,
+    onAddNote: (String) -> Unit,
+    onToggleNote: (String) -> Unit,
+    onDeleteNote: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    var draft by remember { mutableStateOf("") }
+
+    WrbyckerCardContainer(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_checklist_notes")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "NOTAS TACHABLES",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.onSurfaceMuted
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(palette.background.copy(alpha = 0.45f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.onSurface),
+                        cursorBrush = SolidColor(palette.primaryAccent),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (draft.isEmpty()) {
+                                Text(
+                                    text = "Nueva tarea...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.onSurfaceMuted
+                                )
+                            }
+                            inner()
+                        }
+                    )
+                    IconButton(
+                        onClick = {
+                            if (draft.isNotBlank()) {
+                                onAddNote(draft)
+                                draft = ""
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Añadir nota",
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(state.config.quickNotes, key = { it.id }) { note ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onToggleNote(note.id) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (note.done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = "Marcar nota",
+                            tint = if (note.done) palette.secondaryAccent else palette.onSurfaceMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = note.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (note.done) palette.onSurfaceMuted else palette.onSurface,
+                            textDecoration = if (note.done) TextDecoration.LineThrough else TextDecoration.None,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1
+                        )
+                        IconButton(onClick = { onDeleteNote(note.id) }) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Eliminar nota",
+                                tint = palette.onSurfaceMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickControlsWidget(
+    isTorchOn: Boolean,
+    onToggleTorch: () -> Unit,
+    onOpenWidgets: () -> Unit,
+    onOpenStudio: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    WrbyckerCardContainer(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_quick_controls")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            IconButton(
+                onClick = onToggleTorch,
+                modifier = Modifier.testTag("torch_toggle_button")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isTorchOn) palette.primaryAccent else palette.background.copy(alpha = 0.5f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                        contentDescription = "Linterna",
+                        tint = if (isTorchOn) palette.onAccent else palette.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onOpenWidgets,
+                modifier = Modifier.testTag("open_widgets_quick_button")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(palette.background.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Widgets,
+                        contentDescription = "Añadir widgets",
+                        tint = palette.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onOpenStudio,
+                modifier = Modifier.testTag("open_studio_quick_button")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(palette.background.copy(alpha = 0.5f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = "wrbycker studio",
+                        tint = palette.secondaryAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AndroidAppWidgetHostCell(
+    appWidgetId: Int,
+    bridge: AppWidgetHostBridge,
+    fallbackLabel: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val hostView = remember(appWidgetId) { bridge.createHostView(appWidgetId) }
+    WrbyckerCardContainer(modifier = modifier.fillMaxSize()) {
+        if (hostView != null) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(6.dp)
+            ) {
+                val widthDp = maxWidth.value.toInt().coerceAtLeast(48)
+                val heightDp = maxHeight.value.toInt().coerceAtLeast(48)
+                LaunchedEffect(hostView, widthDp, heightDp) {
+                    bridge.updateWidgetSize(hostView, widthDp, heightDp)
+                }
+                AndroidView(
+                    factory = { hostView },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = fallbackLabel.ifBlank { "Widget Android" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onSurfaceMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WrbyckerContextualPill(
+    state: LauncherUiState,
+    onToggleDeepFocus: () -> Unit,
+    onToggleTorch: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val activeLabel: String? = when {
+        state.config.deepFocusActive -> "DEEP FOCUS ACTIVO"
+        state.isTorchOn -> "LINTERNA ENCENDIDA"
+        state.activeMedia.isPlaying && state.activeMedia.title.isNotBlank() -> "▶ ${state.activeMedia.title}"
+        state.isMusicActive -> "AUDIO ACTIVO"
+        state.nextCalendarEvent != null -> "${state.nextCalendarEvent.formattedTime} · ${state.nextCalendarEvent.title}"
+        else -> null
+    }
+
+    AnimatedVisibility(
+        visible = activeLabel != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        val label = activeLabel ?: return@AnimatedVisibility
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(palette.cardSurface.copy(alpha = 0.96f))
+                .border(1.dp, palette.primaryAccent.copy(alpha = 0.55f), RoundedCornerShape(50))
+                .clickable {
+                    when {
+                        state.config.deepFocusActive -> onToggleDeepFocus()
+                        state.isTorchOn -> onToggleTorch()
+                        state.isMusicActive -> onMediaPlayPause()
+                    }
+                }
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag("wrbycker_contextual_pill"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(palette.secondaryAccent)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.onSurface,
+                maxLines = 1
+            )
+        }
+    }
+}

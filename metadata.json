@@ -1,0 +1,6 @@
+{
+  "name": "wrbycker OS",
+  "description": "Launcher Android nativo 120Hz con lienzo Bento + Klotski, 6 temas firma, panel Pulse -1 y AI Studio BYOK sin Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
