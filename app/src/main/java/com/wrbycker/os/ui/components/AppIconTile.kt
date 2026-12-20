@@ -41,7 +41,7 @@ fun WrbyckerAppIcon(
     val override = iconStyle.overrides[packageName]
     val resolvedShapeType = override?.shape ?: iconStyle.shape
     val resolvedShape = shapeForIconType(resolvedShapeType)
-    val resolvedScale = (override?.innerScale ?: iconStyle.iconScale).coerceIn(0.65f, 1.3f)
+    val resolvedScale = (override?.innerScale ?: 1f).coerceIn(0.65f, 1.3f)
 
     val bitmap by produceState<ImageBitmap?>(
         initialValue = null,

@@ -34,14 +34,17 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Widgets
@@ -69,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -121,6 +125,17 @@ fun NativeWidgetRenderer(
         )
 
         NativeWidgetType.CLOCK_MATRIX -> ClockMatrixWidget(modifier = modifier)
+
+        NativeWidgetType.WEATHER_CARD -> WeatherCardWidget(
+            state = state,
+            onEditWeather = onEditWeather,
+            modifier = modifier
+        )
+
+        NativeWidgetType.TELEMETRY_HUD -> TelemetryHudWidget(
+            state = state,
+            modifier = modifier
+        )
 
         NativeWidgetType.CHECKLIST_NOTES -> ChecklistNotesWidget(
             state = state,
@@ -451,8 +466,7 @@ private fun MusicExpressiveWidget(
     val subtitleText = when {
         media.artist.isNotBlank() -> media.artist
         isPlaying -> "Reproduciendo audio"
-        !state.isNotificationAccessGranted -> "Sin reproducción activa"
-        else -> "Control activo"
+        else -> "Sin reproducción activa"
     }
 
     WrbyckerCardContainer(
@@ -831,6 +845,211 @@ private fun QuickControlsWidget(
                         contentDescription = "wrbycker studio",
                         tint = palette.secondaryAccent,
                         modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherCardWidget(
+    state: LauncherUiState,
+    onEditWeather: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val weather = state.config.manualWeather
+    WrbyckerCardContainer(
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(onClick = onEditWeather)
+            .testTag("widget_weather_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "CLIMA",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.onSurfaceMuted
+                )
+                Icon(
+                    imageVector = Icons.Default.WbSunny,
+                    contentDescription = "Clima actual",
+                    tint = palette.primaryAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column {
+                Text(
+                    text = "${weather.tempCelsius}°C",
+                    fontFamily = SilkscreenDotFontFamily,
+                    fontSize = 26.sp,
+                    color = palette.onSurface,
+                    maxLines = 1
+                )
+                Text(
+                    text = weather.condition,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.secondaryAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = weather.city,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.onSurfaceMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelemetryHudWidget(
+    state: LauncherUiState,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    val t = state.telemetry
+    val ramProgress = if (t.totalRamMb > 0L) {
+        (t.usedRamMb.toFloat() / t.totalRamMb.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    WrbyckerCardContainer(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("widget_telemetry_hud")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TELEMETRÍA",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.onSurfaceMuted
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (t.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryStd,
+                        contentDescription = "Batería",
+                        tint = palette.secondaryAccent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "${t.batteryPercent}%",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onSurface
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Memory,
+                            contentDescription = "Memoria RAM",
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "RAM",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.onSurfaceMuted
+                        )
+                    }
+                    Text(
+                        text = "${t.usedRamMb}/${t.totalRamMb} MB",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = palette.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { ramProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape),
+                    color = palette.primaryAccent,
+                    trackColor = palette.onSurfaceMuted.copy(alpha = 0.2f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DeviceThermostat,
+                        contentDescription = "Temperatura",
+                        tint = palette.secondaryAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "${String.format(Locale.US, "%.1f", t.batteryTempCelsius)}°C",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = palette.onSurface
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Storage,
+                        contentDescription = "Almacenamiento libre",
+                        tint = palette.primaryAccent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "${String.format(Locale.US, "%.1f", t.freeStorageGb)} GB",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 11.sp,
+                        color = palette.onSurface,
+                        maxLines = 1
                     )
                 }
             }

@@ -218,6 +218,61 @@ fun WrbyckerBackdrop(
                         )
                     }
 
+                    BackdropPattern.SOLID_POLED -> {
+                        drawRect(color = palette.background)
+                    }
+
+                    BackdropPattern.PIXEL_GRID -> {
+                        drawRect(color = palette.background)
+                        val step = 16.dp.toPx()
+                        val gridColor = palette.primaryAccent.copy(alpha = 0.14f)
+                        var x = 0f
+                        while (x < size.width) {
+                            drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+                            x += step
+                        }
+                        var y = 0f
+                        while (y < size.height) {
+                            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+                            y += step
+                        }
+                        // Crisp pixel accent blocks in upper corners
+                        val pxBlock = step
+                        drawRect(
+                            color = palette.secondaryAccent.copy(alpha = 0.22f),
+                            topLeft = Offset(step * 2f, step * 3f),
+                            size = androidx.compose.ui.geometry.Size(pxBlock, pxBlock)
+                        )
+                        drawRect(
+                            color = palette.primaryAccent.copy(alpha = 0.22f),
+                            topLeft = Offset(size.width - step * 3f, step * 5f),
+                            size = androidx.compose.ui.geometry.Size(pxBlock, pxBlock)
+                        )
+                    }
+
+                    BackdropPattern.SUBTLE_GRADIENT -> {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.primaryAccent.copy(alpha = 0.20f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * (0.76f - safeParallax * 0.10f), size.height * 0.20f),
+                                radius = size.width * 0.72f
+                            )
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    palette.secondaryAccent.copy(alpha = 0.14f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * (0.22f + safeParallax * 0.08f), size.height * 0.78f),
+                                radius = size.width * 0.62f
+                            )
+                        )
+                    }
+
                     BackdropPattern.DYNAMIC_WALLPAPER -> {
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -263,22 +318,24 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHexAccentGrid(
 @Composable
 fun WrbyckerCardContainer(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape? = null,
     forceSolid: Boolean = false,
     accentBorder: Boolean = false,
-    cornerBorderWidth: Dp = 1.dp,
+    cornerBorderWidth: Dp? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalWrbyckerPalette.current
+    val resolvedShape = shape ?: RoundedCornerShape(palette.cardCornerRadiusDp.dp)
+    val resolvedBorderWidth = cornerBorderWidth ?: palette.cardBorderWidthDp.dp
     val effectiveAlpha = if (forceSolid || palette.solidCardOpacityEnforced) 1f else palette.cardAlpha
     val bgColor = palette.cardSurface.copy(alpha = effectiveAlpha)
-    val border = if (accentBorder) palette.primaryAccent.copy(alpha = 0.65f) else palette.borderColor
+    val border = if (accentBorder) palette.primaryAccent.copy(alpha = 0.72f) else palette.borderColor
 
     Box(
         modifier = modifier
-            .clip(shape)
-            .background(bgColor, shape)
-            .border(cornerBorderWidth, border, shape),
+            .clip(resolvedShape)
+            .background(bgColor, resolvedShape)
+            .border(resolvedBorderWidth, border, resolvedShape),
         content = content
     )
 }

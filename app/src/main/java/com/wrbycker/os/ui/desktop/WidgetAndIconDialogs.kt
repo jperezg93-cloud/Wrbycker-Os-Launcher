@@ -48,12 +48,16 @@ import com.wrbycker.os.domain.model.WeatherSnapshot
 fun WidgetPickerDialog(
     androidProviders: List<AppWidgetProviderInfo>,
     onAddNativeWidget: (NativeWidgetType) -> Unit,
+    onAddWidgetStack: (List<NativeWidgetType>) -> Unit,
     onSelectAndroidProvider: (AppWidgetProviderInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalWrbyckerPalette.current
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedStackWidgets by remember {
+        mutableStateOf(listOf(NativeWidgetType.CLOCK_MATRIX, NativeWidgetType.WEATHER_CARD))
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -65,9 +69,9 @@ fun WidgetPickerDialog(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("wrbycker", "Apps Android").forEachIndexed { idx, label ->
+                    listOf("wrbycker", "Stacks", "Android").forEachIndexed { idx, label ->
                         val active = selectedTab == idx
                         Surface(
                             onClick = { selectedTab = idx },
@@ -75,70 +79,165 @@ fun WidgetPickerDialog(
                             color = if (active) palette.primaryAccent else palette.cardSurface,
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .testTag("widget_tab_$idx")
                         ) {
-                            Text(
-                                text = label,
-                                color = if (active) palette.onAccent else palette.onSurface,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (active) palette.onAccent else palette.onSurface,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (selectedTab == 0) {
-                        items(NativeWidgetType.entries) { widget ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(palette.cardSurface)
-                                    .border(1.dp, palette.borderColor, RoundedCornerShape(16.dp))
-                                    .clickable { onAddNativeWidget(widget) }
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(widget.label, color = palette.onSurface)
-                                    Text(
-                                        text = "Base ${widget.defaultCols}X${widget.defaultRows} (redimensionable Klotski)",
-                                        color = palette.onSurfaceMuted
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        if (androidProviders.isEmpty()) {
-                            item {
-                                Text(
-                                    text = "No se detectaron widgets externos instalados en este dispositivo.",
-                                    color = palette.onSurfaceMuted
-                                )
-                            }
-                        } else {
-                            items(androidProviders, key = { it.provider.flattenToShortString() }) { provider ->
-                                val label = remember(provider) {
-                                    provider.loadLabel(context.packageManager) ?: provider.provider.shortClassName
-                                }
+                when (selectedTab) {
+                    0 -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(NativeWidgetType.entries) { widget ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 52.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(palette.cardSurface)
                                         .border(1.dp, palette.borderColor, RoundedCornerShape(16.dp))
-                                        .clickable { onSelectAndroidProvider(provider) }
+                                        .clickable { onAddNativeWidget(widget) }
                                         .padding(14.dp)
+                                        .testTag("pick_native_${widget.name.lowercase()}"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text(label, color = palette.onSurface)
-                                        Text(provider.provider.packageName, color = palette.onSurfaceMuted)
+                                        Text(widget.label, color = palette.onSurface)
+                                        Text(
+                                            text = "Base ${widget.defaultCols}X${widget.defaultRows} (redimensionable Klotski)",
+                                            color = palette.onSurfaceMuted
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Elige 2 o más widgets para apilar en la misma celda y deslizar entre ellos:",
+                                color = palette.onSurfaceMuted
+                            )
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 240.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(NativeWidgetType.entries) { widget ->
+                                    val chosen = widget in selectedStackWidgets
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (chosen) palette.primaryAccent.copy(alpha = 0.16f)
+                                                else palette.cardSurface
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (chosen) palette.primaryAccent else palette.borderColor,
+                                                RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable {
+                                                selectedStackWidgets = if (chosen) {
+                                                    selectedStackWidgets - widget
+                                                } else {
+                                                    selectedStackWidgets + widget
+                                                }
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                            .testTag("stack_pick_${widget.name.lowercase()}"),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(widget.label, color = palette.onSurface)
+                                        Text(
+                                            text = if (chosen) "✓ #${selectedStackWidgets.indexOf(widget) + 1}" else "+ Apilar",
+                                            color = if (chosen) palette.primaryAccent else palette.onSurfaceMuted
+                                        )
+                                    }
+                                }
+                            }
+                            Button(
+                                onClick = { onAddWidgetStack(selectedStackWidgets) },
+                                enabled = selectedStackWidgets.size >= 2,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("create_widget_stack_button")
+                            ) {
+                                Text("Crear Stack (${selectedStackWidgets.size} widgets)")
+                            }
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (androidProviders.isEmpty()) {
+                                item {
+                                    Text(
+                                        text = "No se detectaron widgets externos instalados en este dispositivo.",
+                                        color = palette.onSurfaceMuted
+                                    )
+                                }
+                            } else {
+                                items(androidProviders, key = { it.provider.flattenToShortString() }) { provider ->
+                                    val label = remember(provider) {
+                                        provider.loadLabel(context.packageManager) ?: provider.provider.shortClassName
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(palette.cardSurface)
+                                            .border(1.dp, palette.borderColor, RoundedCornerShape(16.dp))
+                                            .clickable { onSelectAndroidProvider(provider) }
+                                            .padding(14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(label, color = palette.onSurface, maxLines = 1)
+                                            Text(
+                                                text = if (provider.configure != null) {
+                                                    "${provider.provider.packageName} · Configurable"
+                                                } else {
+                                                    provider.provider.packageName
+                                                },
+                                                color = palette.onSurfaceMuted,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }

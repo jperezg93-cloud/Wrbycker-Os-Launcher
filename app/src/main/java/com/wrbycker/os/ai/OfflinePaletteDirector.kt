@@ -9,16 +9,19 @@ import androidx.core.graphics.ColorUtils
 import androidx.palette.graphics.Palette
 import com.wrbycker.os.core.theme.WrbyckerBrand
 import com.wrbycker.os.core.theme.toHexString
-import com.wrbycker.os.domain.model.AiThemeBundle
+import com.wrbycker.os.domain.model.AiFontChoice
+import com.wrbycker.os.domain.model.AiIconStyleMode
+import com.wrbycker.os.domain.model.AiThemeBlueprint
+import com.wrbycker.os.domain.model.CustomBackdropPattern
 import com.wrbycker.os.domain.model.IconShapeType
-import com.wrbycker.os.domain.model.NativeWidgetType
 import com.wrbycker.os.domain.model.ThemePresetId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 class OfflinePaletteDirector(private val context: Context) {
 
-    suspend fun clonePaletteFromImageUri(uri: Uri): Result<AiThemeBundle> = withContext(Dispatchers.IO) {
+    suspend fun clonePaletteFromImageUri(uri: Uri): Result<AiThemeBlueprint> = withContext(Dispatchers.IO) {
         runCatching {
             val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream)
@@ -43,34 +46,21 @@ class OfflinePaletteDirector(private val context: Context) {
                 ColorUtils.blendARGB(dominantInt, android.graphics.Color.WHITE, 0.84f)
             }
 
-            val bgHex = bgColor.toHexString()
-            val surfaceHex = Color(surfaceInt).toHexString()
-            val accentHex = Color(vibrantInt).toHexString()
-            val secondaryHex = Color(secondaryInt).toHexString()
-
-            val summary = buildString {
-                appendLine("**Clonado Local con Palette (Sin API)**")
-                appendLine("* **Fondo dominante:** $bgHex (${if (isDark) "oscuro" else "claro"})")
-                appendLine("* **Superficie sólida:** $surfaceHex con lectura optimizada.")
-                appendLine("* **Acentos extraídos:** $accentHex y $secondaryHex.")
-                appendLine("* **Distribución sugerida:** At a Glance, Neural Core y Reloj Matrix.")
-            }
-
-            AiThemeBundle(
-                themeName = "Paleta Clonada Local",
+            AiThemeBlueprint(
+                id = "pal_${UUID.randomUUID().toString().take(8)}",
+                themeName = "Paleta Local",
                 basePreset = ThemePresetId.DYNAMIC_WALLPAPER,
-                backgroundHex = bgHex,
-                surfaceHex = surfaceHex,
-                accentHex = accentHex,
-                secondaryAccentHex = secondaryHex,
+                backgroundHex = bgColor.toHexString(),
+                surfaceHex = Color(surfaceInt).toHexString(),
+                accentHex = Color(vibrantInt).toHexString(),
+                secondaryAccentHex = Color(secondaryInt).toHexString(),
+                fontFamily = AiFontChoice.SPACE_GROTESK,
+                backdropPattern = CustomBackdropPattern.SUBTLE_GRADIENT,
+                cardCornerRadiusDp = 22,
+                cardBorderWidthDp = 1f,
+                iconStyleMode = if (isDark) AiIconStyleMode.MONOCHROME else AiIconStyleMode.COLOR,
                 iconShape = if (isDark) IconShapeType.SQUIRCLE else IconShapeType.CIRCLE,
-                monochromeIcons = isDark,
-                suggestedWidgets = listOf(
-                    NativeWidgetType.AT_A_GLANCE,
-                    NativeWidgetType.NEURAL_CORE,
-                    NativeWidgetType.CLOCK_MATRIX
-                ),
-                artDirectionNotes = summary.trim()
+                createdAtEpochMs = System.currentTimeMillis()
             )
         }
     }

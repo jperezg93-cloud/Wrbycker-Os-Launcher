@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
@@ -312,13 +315,16 @@ fun WrbyckerPulsePanel(
                                     Text(
                                         text = headline.source.uppercase(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.secondaryAccent
+                                        color = palette.secondaryAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = headline.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = palette.onSurface,
-                                        maxLines = 2
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
@@ -335,83 +341,92 @@ fun WrbyckerPulsePanel(
             }
         }
 
-        // Quick Note
-        item(key = "pulse_quick_note") {
-            WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
+        // Quick Note + Compact Frequent Apps paired block
+        item(key = "pulse_quick_note_and_frequent") {
+            WrbyckerCardContainer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("pulse_note_frequent_card")
+            ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "NOTA RÁPIDA",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.onSurfaceMuted
-                    )
-                    BasicTextField(
-                        value = state.config.pulseQuickNote,
-                        onValueChange = onUpdateQuickNote,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.onSurface),
-                        cursorBrush = SolidColor(palette.primaryAccent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.background.copy(alpha = 0.42f))
-                            .padding(12.dp)
-                            .testTag("pulse_quick_note_input"),
-                        decorationBox = { inner ->
-                            if (state.config.pulseQuickNote.isEmpty()) {
-                                Text(
-                                    text = "Captura una idea rápida aquí...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.onSurfaceMuted
-                                )
-                            }
-                            inner()
-                        }
-                    )
-                }
-            }
-        }
-
-        // Frequent Apps
-        if (frequentApps.isNotEmpty()) {
-            item(key = "pulse_frequent_apps") {
-                WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "APPS FRECUENTES",
+                            text = "NOTA RÁPIDA",
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.onSurfaceMuted
                         )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp)
-                        ) {
-                            items(frequentApps, key = { it.packageName }) { app ->
-                                Column(
-                                    modifier = Modifier
-                                        .clickable { onLaunchApp(app.packageName, app.activityName) }
-                                        .padding(4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    WrbyckerAppIcon(
-                                        packageName = app.packageName,
-                                        fallbackLabel = app.label,
-                                        iconPipeline = iconPipeline,
-                                        iconStyle = state.config.iconStyle,
-                                        size = 46.dp,
-                                        badgeCount = state.badgeCounts[app.packageName] ?: 0
-                                    )
-                                    Spacer(Modifier.height(4.dp))
+                        BasicTextField(
+                            value = state.config.pulseQuickNote,
+                            onValueChange = onUpdateQuickNote,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.onSurface),
+                            cursorBrush = SolidColor(palette.primaryAccent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.background.copy(alpha = 0.42f))
+                                .padding(12.dp)
+                                .testTag("pulse_quick_note_input"),
+                            decorationBox = { inner ->
+                                if (state.config.pulseQuickNote.isEmpty()) {
                                     Text(
-                                        text = app.label.take(10),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.onSurface,
-                                        maxLines = 1
+                                        text = "Captura una idea rápida aquí...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.onSurfaceMuted
                                     )
+                                }
+                                inner()
+                            }
+                        )
+                    }
+
+                    if (frequentApps.isNotEmpty()) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.testTag("pulse_frequent_apps_compact")
+                        ) {
+                            Text(
+                                text = "APPS FRECUENTES",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.onSurfaceMuted
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp)
+                            ) {
+                                items(frequentApps, key = { it.packageName }) { app ->
+                                    Column(
+                                        modifier = Modifier
+                                            .widthIn(min = 52.dp, max = 64.dp)
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(palette.background.copy(alpha = 0.35f))
+                                            .clickable { onLaunchApp(app.packageName, app.activityName) }
+                                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        WrbyckerAppIcon(
+                                            packageName = app.packageName,
+                                            fallbackLabel = app.label,
+                                            iconPipeline = iconPipeline,
+                                            iconStyle = state.config.iconStyle,
+                                            size = (40.dp * state.config.iconStyle.iconScale).coerceIn(34.dp, 48.dp),
+                                            badgeCount = state.badgeCounts[app.packageName] ?: 0
+                                        )
+                                        if (state.config.iconStyle.showLabels) {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = app.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

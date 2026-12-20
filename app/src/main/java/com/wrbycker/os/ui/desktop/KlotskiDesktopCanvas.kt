@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
@@ -71,6 +72,7 @@ fun KlotskiDesktopCanvas(
     state: LauncherUiState,
     iconPipeline: IconPipelineEngine,
     appWidgetBridge: AppWidgetHostBridge,
+    onOpenDesktopMenu: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenWidgets: () -> Unit,
     onOpenDrawer: () -> Unit,
@@ -99,15 +101,11 @@ fun KlotskiDesktopCanvas(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(state.editingItemId) {
+            .pointerInput(state.editingItemId, state.isDesktopEditMode) {
                 detectTapGestures(
                     onLongPress = {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        if (state.editingItemId != null) {
-                            onSelectEditingItem(null)
-                        } else {
-                            onOpenStudio()
-                        }
+                        onOpenDesktopMenu()
                     },
                     onTap = {
                         if (state.editingItemId != null) onSelectEditingItem(null)
@@ -122,8 +120,8 @@ fun KlotskiDesktopCanvas(
                     }
                 }
             }
-            .pointerInput(state.editingItemId, density) {
-                if (state.editingItemId != null) return@pointerInput
+            .pointerInput(state.editingItemId, state.isDesktopEditMode, density) {
+                if (state.editingItemId != null || state.isDesktopEditMode) return@pointerInput
                 var totalDx = 0f
                 var totalDy = 0f
                 detectDragGestures(
@@ -151,22 +149,41 @@ fun KlotskiDesktopCanvas(
             .testTag("desktop_canvas_page_$pageIndex")
     ) {
         val gap = 8.dp
-        val cellWidth = (maxWidth - gap * (KlotskiLayoutEngine.GRID_COLS - 1)) / KlotskiLayoutEngine.GRID_COLS
-        val cellHeight = (maxHeight - gap * (KlotskiLayoutEngine.GRID_ROWS - 1)) / KlotskiLayoutEngine.GRID_ROWS
+        val gridCols = state.config.gridCols.coerceIn(4, 5)
+        val gridRows = state.config.gridRows.coerceIn(5, 7)
+        val cellWidth = (maxWidth - gap * (gridCols - 1)) / gridCols
+        val cellHeight = (maxHeight - gap * (gridRows - 1)) / gridRows
 
         page.items.forEach { item ->
             val isEditing = state.editingItemId == item.id
-            val itemWidth = cellWidth * item.rect.colSpan + gap * (item.rect.colSpan - 1)
-            val itemHeight = cellHeight * item.rect.rowSpan + gap * (item.rect.rowSpan - 1)
-            val xOffset = (cellWidth + gap) * item.rect.col
-            val yOffset = (cellHeight + gap) * item.rect.row
+            val safeColSpan = item.rect.colSpan.coerceIn(1, gridCols)
+            val safeRowSpan = item.rect.rowSpan.coerceIn(1, gridRows)
+            val safeCol = item.rect.col.coerceIn(0, gridCols - safeColSpan)
+            val safeRow = item.rect.row.coerceIn(0, gridRows - safeRowSpan)
+            val itemWidth = cellWidth * safeColSpan + gap * (safeColSpan - 1)
+            val itemHeight = cellHeight * safeRowSpan + gap * (safeRowSpan - 1)
+            val xOffset = (cellWidth + gap) * safeCol
+            val yOffset = (cellHeight + gap) * safeRow
 
             Box(
                 modifier = Modifier
                     .offset(x = xOffset, y = yOffset)
                     .size(width = itemWidth, height = itemHeight)
+                    .then(
+                        if (state.isDesktopEditMode && !isEditing) {
+                            Modifier.border(
+                                1.dp,
+                                palette.primaryAccent.copy(alpha = 0.45f),
+                                RoundedCornerShape(22.dp)
+                            )
+                        } else Modifier
+                    )
                     .combinedClickable(
                         onClick = {
+                            if (state.isDesktopEditMode) {
+                                onSelectEditingItem(if (isEditing) null else item.id)
+                                return@combinedClickable
+                            }
                             if (isEditing) return@combinedClickable
                             when (item.kind) {
                                 DesktopItemKind.APP -> {
@@ -185,6 +202,8 @@ fun KlotskiDesktopCanvas(
             ) {
                 DesktopItemContent(
                     item = item,
+                    itemWidth = itemWidth,
+                    itemHeight = itemHeight,
                     state = state,
                     iconPipeline = iconPipeline,
                     appWidgetBridge = appWidgetBridge,
@@ -233,6 +252,8 @@ fun KlotskiDesktopCanvas(
 @Composable
 private fun DesktopItemContent(
     item: DesktopItemRecord,
+    itemWidth: androidx.compose.ui.unit.Dp,
+    itemHeight: androidx.compose.ui.unit.Dp,
     state: LauncherUiState,
     iconPipeline: IconPipelineEngine,
     appWidgetBridge: AppWidgetHostBridge,
@@ -249,12 +270,14 @@ private fun DesktopItemContent(
     onDeleteNote: (String) -> Unit
 ) {
     val palette = LocalWrbyckerPalette.current
+    val iconScale = state.config.iconStyle.iconScale.coerceIn(0.75f, 1.25f)
     when (item.kind) {
         DesktopItemKind.APP -> {
             val pkg = item.packageName.orEmpty()
             val overrideLabel = state.config.iconStyle.overrides[pkg]?.customLabel
             val displayLabel = overrideLabel ?: item.label
             val isExpanded = item.rect.colSpan > 1 || item.rect.rowSpan > 1
+            val showLabels = state.config.iconStyle.showLabels
             if (isExpanded) {
                 WrbyckerCardContainer(modifier = Modifier.fillMaxSize()) {
                     Row(
@@ -262,25 +285,33 @@ private fun DesktopItemContent(
                             .fillMaxSize()
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = if (showLabels) Arrangement.spacedBy(10.dp) else Arrangement.Center
                     ) {
+                        val baseSize = if (item.rect.rowSpan >= 2) 56.dp else 44.dp
                         WrbyckerAppIcon(
                             packageName = pkg,
                             fallbackLabel = displayLabel,
                             iconPipeline = iconPipeline,
                             iconStyle = state.config.iconStyle,
-                            size = if (item.rect.rowSpan >= 2) 56.dp else 44.dp,
+                            size = (baseSize * iconScale).coerceIn(36.dp, 68.dp),
                             badgeCount = state.badgeCounts[pkg] ?: 0
                         )
-                        Text(
-                            text = displayLabel,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = palette.onSurface,
-                            maxLines = 2
-                        )
+                        if (showLabels) {
+                            Text(
+                                text = displayLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.onSurface,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
             } else {
+                val maxIconSpace = minOf(
+                    itemWidth - 6.dp,
+                    itemHeight - (if (showLabels) 20.dp else 6.dp)
+                ).coerceAtLeast(32.dp)
+                val targetIconSize = (48.dp * iconScale).coerceIn(32.dp, maxIconSpace)
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -291,43 +322,77 @@ private fun DesktopItemContent(
                         fallbackLabel = displayLabel,
                         iconPipeline = iconPipeline,
                         iconStyle = state.config.iconStyle,
-                        size = 48.dp,
+                        size = targetIconSize,
                         badgeCount = state.badgeCounts[pkg] ?: 0
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = displayLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.onBackground,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1
-                    )
+                    if (showLabels) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.onBackground,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
 
         DesktopItemKind.FOLDER -> {
-            WrbyckerCardContainer(modifier = Modifier.fillMaxSize()) {
+            val previewPkgs = item.folderPackages.take(4)
+            val showLabels = state.config.iconStyle.showLabels
+            WrbyckerCardContainer(
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(10.dp),
+                        .padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = item.label,
-                        tint = palette.primaryAccent,
-                        modifier = Modifier.size(30.dp)
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = item.label.ifBlank { "Carpeta" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.onSurface,
-                        maxLines = 1
-                    )
+                    if (previewPkgs.isEmpty()) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = item.label.ifBlank { "Carpeta" },
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    } else {
+                        val miniSize = if (item.rect.colSpan > 1 || item.rect.rowSpan > 1) 24.dp else 18.dp
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            previewPkgs.chunked(2).forEach { rowPkgs ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    rowPkgs.forEach { pkg ->
+                                        val app = state.installedApps.find { it.packageName == pkg }
+                                        WrbyckerAppIcon(
+                                            packageName = pkg,
+                                            fallbackLabel = app?.label ?: pkg,
+                                            iconPipeline = iconPipeline,
+                                            iconStyle = state.config.iconStyle,
+                                            size = miniSize
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (showLabels) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = item.label.ifBlank { "Carpeta" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }

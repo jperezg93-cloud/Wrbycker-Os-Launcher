@@ -159,18 +159,21 @@ class WrbyckerRobolectricTest {
               "surfaceHex": "#162344",
               "accentHex": "#75EBCB",
               "secondaryAccentHex": "#9B75EF",
-              "iconShape": "HEXAGON",
-              "monochromeIcons": true,
-              "suggestedWidgets": ["AT_A_GLANCE", "CLOCK_MATRIX"],
-              "artDirectionNotes": "* **Contraste:** Alto sobre azul noche."
+              "fontFamily": "JETBRAINS_MONO",
+              "backdropPattern": "MICRO_DOT",
+              "cardCornerRadiusDp": 16,
+              "cardBorderWidthDp": 1.5,
+              "iconStyleMode": "MONOCHROME",
+              "iconShape": "SQUIRCLE"
             }
             ```
         """.trimIndent()
-        val bundle = AiArtDirectorClient.parseThemeBundleJson(rawAi)
-        assertEquals("Menta Arquitectónica", bundle.themeName)
-        assertEquals(ThemePresetId.LIQUID_STUDIO_HEX, bundle.basePreset)
-        assertEquals("#75EBCB", bundle.accentHex)
-        assertTrue(bundle.monochromeIcons)
+        val blueprint = AiArtDirectorClient.parseThemeBlueprintJson(rawAi)
+        assertEquals("Menta Arquitectónica", blueprint.themeName)
+        assertEquals(ThemePresetId.LIQUID_STUDIO_HEX, blueprint.basePreset)
+        assertEquals("#75EBCB", blueprint.accentHex)
+        assertEquals(com.wrbycker.os.domain.model.AiFontChoice.JETBRAINS_MONO, blueprint.fontFamily)
+        assertEquals(com.wrbycker.os.domain.model.AiIconStyleMode.MONOCHROME, blueprint.iconStyleMode)
     }
 
     @Test
@@ -376,15 +379,20 @@ class WrbyckerRobolectricTest {
     }
 
     @Test
-    fun `media notifications bridge degrades cleanly without listener permission`() {
+    fun `media bridge operates without notification access and manifest declares zero notification listener`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        DefaultMediaNotificationsBridge.refreshAccessState(ctx)
-        assertFalse(DefaultMediaNotificationsBridge.isListenerGranted.value)
-        assertFalse(DefaultMediaNotificationsBridge.activeMedia.value.hasSession)
+        DefaultMediaNotificationsBridge.refreshPlaybackState(ctx)
+        assertFalse(DefaultMediaNotificationsBridge.activeMedia.value.isPlaying)
         assertTrue(DefaultMediaNotificationsBridge.badgeCounts.value.isEmpty())
-        assertFalse(DefaultMediaNotificationsBridge.playPause())
-        assertFalse(DefaultMediaNotificationsBridge.skipNext())
-        assertFalse(DefaultMediaNotificationsBridge.skipPrevious())
+
+        val pkgInfo = ctx.packageManager.getPackageInfo(
+            ctx.packageName,
+            android.content.pm.PackageManager.GET_SERVICES or android.content.pm.PackageManager.GET_PERMISSIONS
+        )
+        val hasListenerService = pkgInfo.services.orEmpty().any {
+            it.permission == android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE
+        }
+        assertFalse("Manifest must not declare BIND_NOTIFICATION_LISTENER_SERVICE", hasListenerService)
     }
 
     @Test
@@ -427,5 +435,232 @@ class WrbyckerRobolectricTest {
         val mintContrast = androidx.core.graphics.ColorUtils.calculateContrast(Color.parseColor("#75EBCB"), amoledCard)
         assertTrue("Porcelain on AMOLED card must be >= 4.5:1 (was $porcelainContrast)", porcelainContrast >= 4.5)
         assertTrue("Mint on AMOLED card must be >= 4.5:1 (was $mintContrast)", mintContrast >= 4.5)
+    }
+
+    @Test
+    fun `tanda1 desktop pages folders cross page moves stacks and configure intent work cleanly`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.wrbycker.os.domain.LauncherViewModel(app)
+
+        // 1. Add a 3rd page and verify page count increases
+        val initialPages = vm.uiState.value.config.desktopPages.size
+        vm.addDesktopPage(navigateToNew = true)
+        assertEquals(initialPages + 1, vm.uiState.value.config.desktopPages.size)
+
+        // 2. Create a folder on page 0 and edit it
+        vm.createOrUpdateFolder(
+            request = com.wrbycker.os.domain.FolderEditorRequest(pageIndex = 0),
+            name = "Productividad",
+            packageNames = listOf("com.wrbycker.a", "com.wrbycker.b")
+        )
+        val createdFolder = vm.uiState.value.config.desktopPages.first().items
+            .firstOrNull { it.kind == com.wrbycker.os.domain.model.DesktopItemKind.FOLDER && it.label == "Productividad" }
+        assertNotNull("Folder should be created on desktop", createdFolder)
+        assertEquals(2, createdFolder!!.folderPackages.size)
+
+        // Move folder to page 2 (the newly added empty page)
+        val lastIdx = vm.uiState.value.config.desktopPages.lastIndex
+        vm.moveDesktopItemToPage(0, createdFolder.id, lastIdx)
+        assertFalse(vm.uiState.value.config.desktopPages[0].items.any { it.id == createdFolder.id })
+        assertTrue(vm.uiState.value.config.desktopPages[lastIdx].items.any { it.id == createdFolder.id })
+
+        // Requesting to delete a non-empty page must ask for confirmation first
+        vm.requestRemoveDesktopPage(lastIdx)
+        assertEquals(lastIdx, vm.uiState.value.pendingDeletePageIndex)
+        vm.confirmRemoveDesktopPage(lastIdx)
+        assertEquals(initialPages, vm.uiState.value.config.desktopPages.size)
+        assertEquals(null, vm.uiState.value.pendingDeletePageIndex)
+
+        // 3. Create a widget stack, stack another widget onto it, cycle, and trim back
+        vm.addWidgetStack(
+            listOf(
+                com.wrbycker.os.domain.model.NativeWidgetType.WEATHER_CARD,
+                com.wrbycker.os.domain.model.NativeWidgetType.TELEMETRY_HUD
+            ),
+            pageIndex = 0
+        )
+        val stackPageIdx = vm.uiState.value.config.desktopPages.indexOfFirst { p ->
+            p.items.any {
+                it.kind == com.wrbycker.os.domain.model.DesktopItemKind.WIDGET_STACK &&
+                    com.wrbycker.os.domain.model.NativeWidgetType.WEATHER_CARD in it.stackWidgets
+            }
+        }
+        assertTrue("Widget stack should be added to a page", stackPageIdx >= 0)
+        val stackItem = vm.uiState.value.config.desktopPages[stackPageIdx].items.first {
+            it.kind == com.wrbycker.os.domain.model.DesktopItemKind.WIDGET_STACK &&
+                com.wrbycker.os.domain.model.NativeWidgetType.WEATHER_CARD in it.stackWidgets
+        }
+        vm.addWidgetToStack(stackPageIdx, stackItem.id, com.wrbycker.os.domain.model.NativeWidgetType.CLOCK_MATRIX)
+        val grownStack = vm.uiState.value.config.desktopPages[stackPageIdx].items.first { it.id == stackItem.id }
+        assertEquals(3, grownStack.stackWidgets.size)
+
+        vm.cycleWidgetStack(stackPageIdx, stackItem.id, step = 1)
+        vm.removeWidgetFromStack(stackPageIdx, stackItem.id, 0)
+        val trimmedStack = vm.uiState.value.config.desktopPages[stackPageIdx].items.first { it.id == stackItem.id }
+        assertEquals(2, trimmedStack.stackWidgets.size)
+
+        // 4. Verify AppWidgetHostBridge builds ACTION_APPWIDGET_CONFIGURE intent when configure != null
+        val providerWithConfig = android.appwidget.AppWidgetProviderInfo().apply {
+            configure = android.content.ComponentName("com.example.widget", "com.example.widget.ConfigActivity")
+        }
+        val cfgIntent = vm.appWidgetBridge.buildConfigureIntent(42, providerWithConfig)
+        assertNotNull(cfgIntent)
+        assertEquals(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE, cfgIntent?.action)
+        assertEquals(42, cfgIntent?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+        assertEquals(null, vm.appWidgetBridge.buildConfigureIntent(42, android.appwidget.AppWidgetProviderInfo()))
+
+        // 5. Verify Play-clean manifest (zero prohibited permissions/services)
+        val pkgInfo = app.packageManager.getPackageInfo(
+            app.packageName,
+            android.content.pm.PackageManager.GET_SERVICES or android.content.pm.PackageManager.GET_PERMISSIONS
+        )
+        val requestedPerms = pkgInfo.requestedPermissions.orEmpty().toSet()
+        assertFalse("Manifest must not request QUERY_ALL_PACKAGES", "android.permission.QUERY_ALL_PACKAGES" in requestedPerms)
+        assertFalse("Manifest must not request READ_EXTERNAL_STORAGE", android.Manifest.permission.READ_EXTERNAL_STORAGE in requestedPerms)
+        assertFalse("Manifest must not request READ_MEDIA_IMAGES", android.Manifest.permission.READ_MEDIA_IMAGES in requestedPerms)
+        val services = pkgInfo.services.orEmpty()
+        assertFalse(services.any { it.permission == android.Manifest.permission.BIND_NOTIFICATION_LISTENER_SERVICE })
+        assertFalse(services.any { it.permission == android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE })
+    }
+
+    @Test
+    fun `tanda2 strict json payloads pixel silkscreen enforcement 5-item history revert and appfilter parser work`() {
+        // 1. Gemini & OpenRouter payloads enforce strict JSON + bounded maxOutputTokens
+        val geminiPayload = AiArtDirectorClient.buildGeminiPayload(
+            prompt = AiArtDirectorClient.buildCompactThemePrompt("pixel retro oscuro")
+        )
+        val genCfg = geminiPayload.getJSONObject("generationConfig")
+        assertEquals("application/json", genCfg.getString("responseMimeType"))
+        assertTrue(genCfg.getInt("maxOutputTokens") in 1..512)
+
+        val openRouterPayload = AiArtDirectorClient.buildOpenRouterPayload(
+            modelId = "google/gemini-2.5-flash",
+            prompt = AiArtDirectorClient.buildCompactThemePrompt("pixel retro oscuro")
+        )
+        assertEquals("json_object", openRouterPayload.getJSONObject("response_format").getString("type"))
+        assertTrue(openRouterPayload.getInt("max_tokens") in 1..512)
+
+        // 2. Pixel prompt forces SILKSCREEN font, PIXEL_GRID backdrop, and straight corners (<= 4dp)
+        val rawPixelJson = """
+            {
+              "themeName": "Pixel Neon",
+              "basePreset": "WRBYCKER_AMOLED",
+              "backgroundHex": "#080B12",
+              "surfaceHex": "#101624",
+              "accentHex": "#75EBCB",
+              "secondaryAccentHex": "#9B75EF",
+              "fontFamily": "PLUS_JAKARTA",
+              "backdropPattern": "MICRO_DOT",
+              "cardCornerRadiusDp": 22,
+              "cardBorderWidthDp": 2.0,
+              "iconStyleMode": "OUTLINE",
+              "iconShape": "ROUNDED_SQUARE"
+            }
+        """.trimIndent()
+        val pixelBp = AiArtDirectorClient.parseThemeBlueprintJson(rawPixelJson, userBrief = "Tema pixel retro")
+        assertEquals(com.wrbycker.os.domain.model.AiFontChoice.SILKSCREEN, pixelBp.fontFamily)
+        assertEquals(com.wrbycker.os.domain.model.CustomBackdropPattern.PIXEL_GRID, pixelBp.backdropPattern)
+        assertTrue("Pixel theme corners must be straight (<= 4dp), was ${pixelBp.cardCornerRadiusDp}", pixelBp.cardCornerRadiusDp <= 4)
+        assertEquals(com.wrbycker.os.domain.model.AiIconStyleMode.OUTLINE, pixelBp.iconStyleMode)
+
+        // 3. Blueprint application updates real typography/pattern/card/icons and caps history at last 5 themes
+        var config = com.wrbycker.os.domain.model.LauncherConfig()
+        var previousSnapshot = config
+        repeat(6) { idx ->
+            previousSnapshot = config
+            val bp = pixelBp.copy(
+                id = "bp_$idx",
+                themeName = "Tema IA $idx",
+                cardCornerRadiusDp = if (idx == 5) 2 else 14
+            )
+            val (nextCfg, audit) = com.wrbycker.os.domain.LauncherViewModel.buildAppliedBlueprintState(
+                current = config,
+                blueprint = bp,
+                wallpaperUri = null,
+                recordInHistory = true
+            )
+            assertTrue("Contrast audit should keep readable contrast", audit.passed || audit.autoFixesApplied.isNotEmpty())
+            config = nextCfg
+        }
+        assertEquals(5, config.aiThemeHistory.size)
+        assertEquals("Tema IA 5", config.aiThemeHistory.first().themeName)
+        assertEquals(com.wrbycker.os.domain.model.AiFontChoice.SILKSCREEN, config.customTheme.fontFamilyOverride)
+        assertEquals(com.wrbycker.os.domain.model.CustomBackdropPattern.PIXEL_GRID, config.customTheme.backdropPatternOverride)
+        val resolvedPalette = resolveThemePalette(config.activeThemeId, config.customTheme)
+        assertEquals(2, resolvedPalette.cardCornerRadiusDp)
+        assertTrue(config.iconStyle.outlineWhiteMode)
+        assertEquals("Tema IA 4", previousSnapshot.aiThemeHistory.first().themeName)
+
+        // Re-applying a history item without duplicating history
+        val olderEntry = config.aiThemeHistory.last()
+        val (reappliedCfg, _) = com.wrbycker.os.domain.LauncherViewModel.buildAppliedBlueprintState(
+            current = config,
+            blueprint = olderEntry,
+            recordInHistory = false
+        )
+        assertEquals(5, reappliedCfg.aiThemeHistory.size)
+
+        // 4. External Icon Pack appfilter.xml parser handles ADW/Nova/Teslacoil format
+        val sampleAppFilter = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <resources>
+                <item component="ComponentInfo{com.whatsapp/com.whatsapp.Main}" drawable="ic_whatsapp" />
+                <item component="ComponentInfo{org.mozilla.firefox/.App}" drawable="ic_firefox" />
+            </resources>
+        """.trimIndent()
+        val parser = android.util.Xml.newPullParser()
+        parser.setInput(java.io.StringReader(sampleAppFilter))
+        val parsed = IconPipelineEngine.parseAppFilterXml(parser)
+        assertEquals("ic_whatsapp", parsed["com.whatsapp/com.whatsapp.Main"])
+        assertEquals("ic_whatsapp", parsed["com.whatsapp"])
+        assertEquals("ic_firefox", parsed["org.mozilla.firefox/org.mozilla.firefox.App"])
+        assertEquals("ic_firefox", parsed["org.mozilla.firefox"])
+    }
+
+    @Test
+    fun `play store compliance verifies zero prohibited permissions, strict https, and metadata hygiene`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val appName = ctx.getString(R.string.app_name)
+        assertTrue("Play Store app title must be <= 30 chars", appName.length <= 30)
+        assertFalse("Play Store app title must not use promotional buzzwords", appName.contains("free", ignoreCase = true))
+
+        val pkgInfo = ctx.packageManager.getPackageInfo(
+            ctx.packageName,
+            android.content.pm.PackageManager.GET_PERMISSIONS
+        )
+        val requested = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        val prohibited = setOf(
+            "android.permission.BIND_ACCESSIBILITY_SERVICE",
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE",
+            "android.permission.READ_CALL_LOG",
+            "android.permission.WRITE_CALL_LOG",
+            "android.permission.PROCESS_OUTGOING_CALLS",
+            "android.permission.READ_SMS",
+            "android.permission.SEND_SMS",
+            "android.permission.WRITE_SMS",
+            "android.permission.RECEIVE_SMS",
+            "android.permission.RECEIVE_WAP_PUSH",
+            "android.permission.RECEIVE_MMS",
+            "android.permission.QUERY_ALL_PACKAGES",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
+            "com.google.android.gms.permission.AD_ID"
+        )
+        prohibited.forEach { perm ->
+            assertFalse("Manifest must not declare prohibited/broad permission: $perm", perm in requested)
+        }
+
+        val appFlags = ctx.applicationInfo.flags
+        assertEquals(
+            "Cleartext HTTP traffic must be disabled for Play Store security",
+            0,
+            appFlags and android.content.pm.ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC
+        )
     }
 }

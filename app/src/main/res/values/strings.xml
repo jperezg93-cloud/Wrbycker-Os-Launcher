@@ -12,4 +12,13 @@
     <string name="pulse_title">wrbycker pulse</string>
     <string name="deep_focus_label">DEEP FOCUS</string>
     <string name="audit_button_label">Revisar y pulir pantalla</string>
+    <string name="default_launcher_section_title">LAUNCHER PREDETERMINADO</string>
+    <string name="default_launcher_active">Activo como pantalla de inicio</string>
+    <string name="default_launcher_inactive">No establecido como pantalla de inicio</string>
+    <string name="default_launcher_action">Elegir como launcher predeterminado</string>
+    <string name="privacy_section_title">PRIVACIDAD Y SEGURIDAD DE DATOS</string>
+    <string name="privacy_policy_button">Política de Privacidad</string>
+    <string name="manage_permissions_button">Permisos del sistema</string>
+    <string name="privacy_policy_dialog_title">Política de Privacidad · wrbycker OS</string>
+    <string name="privacy_policy_dialog_body">wrbycker OS funciona de forma local y privada, sin anuncios, sin analítica de terceros y sin cuentas obligatorias.\n\n1. Almacenamiento local: Tu diseño de escritorio, temas, carpetas y notas se guardan en el dispositivo mediante DataStore. Si introduces una API Key propia (BYOK), se cifra con Android Keystore (AES-256-GCM) y queda excluida de respaldos en la nube.\n\n2. Conexiones HTTPS: Solo se realizan solicitudes cifradas por HTTPS cuando usas clima (Open-Meteo), titulares RSS (BBC Mundo / Xataka) o el generador de temas con tu propia llave de Gemini u OpenRouter.\n\n3. Permisos mínimos: El acceso al calendario (READ_CALENDAR) es totalmente opcional para el widget At a Glance y nunca sale del dispositivo. La selección de fondos e íconos utiliza Android Photo Picker sin permisos de almacenamiento.\n\n4. Control del usuario: Puedes eliminar tu API Key, exportar o borrar tus datos, o revocar permisos en cualquier momento desde Ajustes de Android.</string>
 </resources>

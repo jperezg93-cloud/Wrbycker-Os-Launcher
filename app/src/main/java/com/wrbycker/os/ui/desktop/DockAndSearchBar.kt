@@ -110,7 +110,7 @@ fun DockAndThumbSearchArea(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // Instant search results / calculator strip
-        AnimatedVisibility(visible = query.isNotBlank()) {
+        AnimatedVisibility(visible = state.config.dockConfig.showSearchBar && query.isNotBlank()) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -215,6 +215,8 @@ fun DockAndThumbSearchArea(
                 DockStyle.HEXAGONAL -> RoundedCornerShape(20.dp)
                 else -> RoundedCornerShape(26.dp)
             }
+            var dockDx by remember { mutableFloatStateOf(0f) }
+            var dockDy by remember { mutableFloatStateOf(0f) }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -222,6 +224,30 @@ fun DockAndThumbSearchArea(
                     .clip(dockShape)
                     .background(dockBg, dockShape)
                     .border(1.dp, palette.borderColor, dockShape)
+                    .pointerInput(density) {
+                        detectDragGestures(
+                            onDragStart = {
+                                dockDx = 0f
+                                dockDy = 0f
+                            },
+                            onDragCancel = {
+                                dockDx = 0f
+                                dockDy = 0f
+                            },
+                            onDragEnd = {
+                                if (DockGesturePolicy.shouldOpenDrawerFromSearchBar(dockDx, dockDy, density)) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onOpenDrawer()
+                                }
+                                dockDx = 0f
+                                dockDy = 0f
+                            },
+                            onDrag = { _, dragAmount ->
+                                dockDx += dragAmount.x
+                                dockDy += dragAmount.y
+                            }
+                        )
+                    }
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("launcher_dock"),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -286,21 +312,23 @@ fun DockAndThumbSearchArea(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val dockIconSize = (46.dp * state.config.iconStyle.iconScale).coerceIn(36.dp, 56.dp)
                             WrbyckerAppIcon(
                                 packageName = slot.primaryPackage,
                                 fallbackLabel = label,
                                 iconPipeline = iconPipeline,
                                 iconStyle = dockIconStyle,
-                                size = 48.dp,
+                                size = dockIconSize,
                                 badgeCount = state.badgeCounts[slot.primaryPackage] ?: 0
                             )
-                            if (!slot.swipeUpPackage.isNullOrBlank()) {
+                            if (state.config.dockConfig.showSwipeIndicators && !slot.swipeUpPackage.isNullOrBlank()) {
                                 Spacer(Modifier.height(3.dp))
                                 Box(
                                     modifier = Modifier
                                         .size(width = 14.dp, height = 2.dp)
                                         .clip(CircleShape)
                                         .background(palette.secondaryAccent.copy(alpha = 0.7f))
+                                        .testTag("dock_swipe_indicator_${slot.index}")
                                 )
                             }
                         }
@@ -310,6 +338,7 @@ fun DockAndThumbSearchArea(
         }
 
         // Thumb-reachable bottom search bar + upward swipe-to-drawer gesture + drawer button
+        if (state.config.dockConfig.showSearchBar) {
         var barDx by remember { mutableFloatStateOf(0f) }
         var barDy by remember { mutableFloatStateOf(0f) }
         Row(
@@ -408,6 +437,7 @@ fun DockAndThumbSearchArea(
                     modifier = Modifier.size(22.dp)
                 )
             }
+        }
         }
     }
 }

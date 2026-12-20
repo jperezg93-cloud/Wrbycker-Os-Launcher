@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import com.example.R
+import com.wrbycker.os.domain.model.AiFontChoice
 import com.wrbycker.os.domain.model.IconShapeType
 import com.wrbycker.os.domain.model.StatusBarContrastMode
 import com.wrbycker.os.domain.model.ThemePresetId
@@ -56,20 +57,42 @@ val HexagonShape: Shape = GenericShape { size, _ ->
 fun shapeForIconType(type: IconShapeType): Shape = when (type) {
     IconShapeType.SQUIRCLE -> RoundedCornerShape(16.dp)
     IconShapeType.CIRCLE -> CircleShape
+    IconShapeType.ROUNDED_SQUARE -> RoundedCornerShape(10.dp)
     IconShapeType.HEXAGON -> HexagonShape
     IconShapeType.PILL -> RoundedCornerShape(percent = 50)
 }
 
-fun buildWrbyckerTypography(mode: TypographyMode): Typography {
-    val displayFont = when (mode) {
-        TypographyMode.GEOMETRIC -> SpaceGroteskFontFamily
-        TypographyMode.MONO_TECH -> JetBrainsMonoFontFamily
-        TypographyMode.DOT_MATRIX -> SilkscreenDotFontFamily
+fun buildWrbyckerTypography(
+    mode: TypographyMode,
+    fontOverride: AiFontChoice? = null
+): Typography {
+    val displayFont = when (fontOverride) {
+        AiFontChoice.SPACE_GROTESK -> SpaceGroteskFontFamily
+        AiFontChoice.PLUS_JAKARTA -> PlusJakartaFontFamily
+        AiFontChoice.JETBRAINS_MONO -> JetBrainsMonoFontFamily
+        AiFontChoice.SILKSCREEN -> SilkscreenDotFontFamily
+        null -> when (mode) {
+            TypographyMode.GEOMETRIC -> SpaceGroteskFontFamily
+            TypographyMode.MONO_TECH -> JetBrainsMonoFontFamily
+            TypographyMode.DOT_MATRIX -> SilkscreenDotFontFamily
+        }
     }
-    val bodyFont = when (mode) {
-        TypographyMode.GEOMETRIC -> PlusJakartaFontFamily
-        TypographyMode.MONO_TECH -> JetBrainsMonoFontFamily
-        TypographyMode.DOT_MATRIX -> PlusJakartaFontFamily
+    val bodyFont = when (fontOverride) {
+        AiFontChoice.SPACE_GROTESK -> SpaceGroteskFontFamily
+        AiFontChoice.PLUS_JAKARTA -> PlusJakartaFontFamily
+        AiFontChoice.JETBRAINS_MONO -> JetBrainsMonoFontFamily
+        AiFontChoice.SILKSCREEN -> SilkscreenDotFontFamily
+        null -> when (mode) {
+            TypographyMode.GEOMETRIC -> PlusJakartaFontFamily
+            TypographyMode.MONO_TECH -> JetBrainsMonoFontFamily
+            TypographyMode.DOT_MATRIX -> PlusJakartaFontFamily
+        }
+    }
+    val labelFont = when (fontOverride) {
+        AiFontChoice.SILKSCREEN -> SilkscreenDotFontFamily
+        AiFontChoice.SPACE_GROTESK -> SpaceGroteskFontFamily
+        AiFontChoice.PLUS_JAKARTA -> PlusJakartaFontFamily
+        AiFontChoice.JETBRAINS_MONO, null -> JetBrainsMonoFontFamily
     }
     return Typography(
         displayLarge = TextStyle(
@@ -116,13 +139,13 @@ fun buildWrbyckerTypography(mode: TypographyMode): Typography {
             lineHeight = 18.sp
         ),
         labelMedium = TextStyle(
-            fontFamily = JetBrainsMonoFontFamily,
+            fontFamily = labelFont,
             fontWeight = FontWeight.Medium,
             fontSize = 11.sp,
             lineHeight = 15.sp
         ),
         labelSmall = TextStyle(
-            fontFamily = JetBrainsMonoFontFamily,
+            fontFamily = labelFont,
             fontWeight = FontWeight.Medium,
             fontSize = 10.sp,
             lineHeight = 14.sp
@@ -164,6 +187,7 @@ fun SystemBarsLuminanceEffect(
 fun WrbyckerTheme(
     palette: ResolvedThemePalette,
     typographyMode: TypographyMode,
+    fontOverride: AiFontChoice? = null,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (palette.isDark) {
@@ -200,11 +224,18 @@ fun WrbyckerTheme(
         )
     }
 
+    val radius = palette.cardCornerRadiusDp.coerceIn(0, 28)
+    val dynamicShapes = Shapes(
+        small = RoundedCornerShape((radius * 0.6f).toInt().dp),
+        medium = RoundedCornerShape(radius.dp),
+        large = RoundedCornerShape((radius + 6).coerceAtMost(28).dp)
+    )
+
     CompositionLocalProvider(LocalWrbyckerPalette provides palette) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildWrbyckerTypography(typographyMode),
-            shapes = WrbyckerShapes,
+            typography = buildWrbyckerTypography(typographyMode, fontOverride),
+            shapes = dynamicShapes,
             content = content
         )
     }

@@ -2,7 +2,7 @@ package com.wrbycker.os.ui
 
 import android.Manifest
 import android.app.Activity
-import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.net.Uri
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -15,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
@@ -57,10 +55,16 @@ import com.wrbycker.os.domain.KlotskiLayoutEngine
 import com.wrbycker.os.domain.LauncherViewModel
 import com.wrbycker.os.domain.PoledShieldPolicy
 import com.wrbycker.os.domain.model.IconOverride
-import com.wrbycker.os.ui.components.WrbyckerAppIcon
+import com.wrbycker.os.ui.desktop.ConfirmDeletePageDialog
+import com.wrbycker.os.ui.desktop.DesktopActionsBottomSheet
+import com.wrbycker.os.ui.desktop.DesktopAppPickerDialog
+import com.wrbycker.os.ui.desktop.DesktopEditToolbar
 import com.wrbycker.os.ui.desktop.DockAndThumbSearchArea
+import com.wrbycker.os.ui.desktop.FolderEditorDialog
+import com.wrbycker.os.ui.desktop.FolderOpenDialog
 import com.wrbycker.os.ui.desktop.IconCustomizationDialog
 import com.wrbycker.os.ui.desktop.KlotskiDesktopCanvas
+import com.wrbycker.os.ui.desktop.StackManagerDialog
 import com.wrbycker.os.ui.desktop.WeatherEditorDialog
 import com.wrbycker.os.ui.desktop.WidgetPickerDialog
 import com.wrbycker.os.ui.desktop.WrbyckerContextualPill
@@ -74,14 +78,23 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
+    var showIconAppChooser by remember { mutableStateOf(false) }
+
     // Never allow Back button to exit the home launcher activity
     BackHandler(enabled = true) {
         when {
+            showIconAppChooser -> showIconAppChooser = false
+            state.pendingDeletePageIndex != null -> viewModel.dismissDeletePageConfirmation()
+            state.desktopMenuPageIndex != null -> viewModel.openDesktopMenu(null)
+            state.appPickerTargetPageIndex != null -> viewModel.openAppPickerForPage(null)
+            state.folderEditorTarget != null -> viewModel.closeFolderEditor()
+            state.stackEditorTarget != null -> viewModel.closeStackEditor()
             state.editingIconPackage != null -> viewModel.setEditingIconPackage(null)
             state.isWeatherEditorOpen -> viewModel.openWeatherEditor(false)
             state.isWidgetPickerOpen -> viewModel.openWidgetPicker(false)
             state.activeFolderId != null -> viewModel.openFolder(null)
             state.editingItemId != null -> viewModel.setEditingItem(null)
+            state.isDesktopEditMode -> viewModel.setDesktopEditMode(false)
             state.isStudioOpen -> viewModel.openStudio(false)
             state.isDrawerOpen -> viewModel.openDrawer(false)
             else -> viewModel.onHomePressed()
@@ -133,8 +146,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
     ) { uri: Uri? ->
         val pkg = iconPhotoTargetPkg
         if (uri != null && !pkg.isNullOrBlank()) {
-            val existing = state.config.iconStyle.overrides[pkg] ?: IconOverride(pkg)
-            viewModel.saveIconOverride(existing.copy(customPhotoUri = uri.toString()))
+            viewModel.saveCustomIconPhotoFromUri(pkg, uri)
         }
         iconPhotoTargetPkg = null
     }
@@ -167,17 +179,60 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
 
     var pendingBindWidgetId by remember { mutableIntStateOf(-1) }
     var pendingBindWidgetLabel by remember { mutableStateOf("") }
+    var pendingBindProviderInfo by remember { mutableStateOf<AppWidgetProviderInfo?>(null) }
+    var pendingConfigWidgetId by remember { mutableIntStateOf(-1) }
+    var pendingConfigWidgetLabel by remember { mutableStateOf("") }
     var pendingTargetDesktopPage by remember { mutableIntStateOf(0) }
+
+    val configureWidgetLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val widgetId = pendingConfigWidgetId
+        val label = pendingConfigWidgetLabel
+        pendingConfigWidgetId = -1
+        pendingConfigWidgetLabel = ""
+        if (widgetId < 0) return@rememberLauncherForActivityResult
+        if (res.resultCode == Activity.RESULT_OK) {
+            viewModel.addAndroidWidget(widgetId, label, pendingTargetDesktopPage)
+        } else {
+            viewModel.onAndroidWidgetBindCancelled(widgetId)
+        }
+    }
+
+    fun finalizeOrConfigureBoundWidget(widgetId: Int, label: String, providerInfo: AppWidgetProviderInfo?) {
+        val resolvedInfo = providerInfo ?: viewModel.appWidgetBridge.getProviderInfo(widgetId)
+        val configureIntent = viewModel.appWidgetBridge.buildConfigureIntent(widgetId, resolvedInfo)
+        if (configureIntent != null) {
+            pendingConfigWidgetId = widgetId
+            pendingConfigWidgetLabel = label
+            val launched = runCatching {
+                configureWidgetLauncher.launch(configureIntent)
+                true
+            }.getOrDefault(false)
+            if (!launched) {
+                pendingConfigWidgetId = -1
+                pendingConfigWidgetLabel = ""
+                viewModel.addAndroidWidget(widgetId, label, pendingTargetDesktopPage)
+            }
+        } else {
+            viewModel.addAndroidWidget(widgetId, label, pendingTargetDesktopPage)
+        }
+    }
 
     val bindWidgetLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
-        if (res.resultCode == Activity.RESULT_OK && pendingBindWidgetId >= 0) {
-            viewModel.addAndroidWidget(pendingBindWidgetId, pendingBindWidgetLabel, pendingTargetDesktopPage)
-        } else if (pendingBindWidgetId >= 0) {
-            viewModel.onAndroidWidgetBindCancelled(pendingBindWidgetId)
-        }
+        val widgetId = pendingBindWidgetId
+        val label = pendingBindWidgetLabel
+        val provider = pendingBindProviderInfo
         pendingBindWidgetId = -1
+        pendingBindWidgetLabel = ""
+        pendingBindProviderInfo = null
+        if (res.resultCode == Activity.RESULT_OK && widgetId >= 0) {
+            finalizeOrConfigureBoundWidget(widgetId, label, provider)
+        } else if (widgetId >= 0) {
+            viewModel.onAndroidWidgetBindCancelled(widgetId)
+        }
     }
 
     val pulseEnabled = state.config.pulseEnabled
@@ -195,6 +250,22 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
             .coerceIn(0, (totalPagerPages - 1).coerceAtLeast(0))
         if (pagerState.currentPage != targetHome) {
             pagerState.animateScrollToPage(targetHome)
+        }
+    }
+
+    LaunchedEffect(state.pageJumpRequest, pulseEnabled, totalPagerPages) {
+        val req = state.pageJumpRequest ?: return@LaunchedEffect
+        val targetPager = KlotskiLayoutEngine.pagerIndexForDesktopPage(req.second, pulseEnabled)
+            .coerceIn(0, (totalPagerPages - 1).coerceAtLeast(0))
+        if (pagerState.currentPage != targetPager) {
+            pagerState.animateScrollToPage(targetPager)
+        }
+    }
+
+    LaunchedEffect(totalPagerPages) {
+        val maxIdx = (totalPagerPages - 1).coerceAtLeast(0)
+        if (pagerState.currentPage > maxIdx) {
+            pagerState.scrollToPage(maxIdx)
         }
     }
 
@@ -222,7 +293,8 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
 
     WrbyckerTheme(
         palette = state.palette,
-        typographyMode = state.config.typographyMode
+        typographyMode = state.config.typographyMode,
+        fontOverride = state.config.customTheme.fontFamilyOverride
     ) {
         SystemBarsLuminanceEffect(
             visibleBackgroundColor = state.palette.background,
@@ -261,18 +333,68 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     )
                 } else {
                     val page = state.config.desktopPages.getOrElse(desktopIdx) { state.config.desktopPages.first() }
+                    val selectedItem = state.editingItemId?.let { id -> page.items.find { it.id == id } }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
                     ) {
-                        // Klotski 5x5 Bento Desktop Canvas
+                        AnimatedVisibility(
+                            visible = state.isDesktopEditMode || selectedItem != null
+                        ) {
+                            DesktopEditToolbar(
+                                pageIndex = desktopIdx,
+                                pageCount = state.config.desktopPages.size,
+                                selectedItem = selectedItem,
+                                onMoveToPrevPage = {
+                                    selectedItem?.let {
+                                        viewModel.moveDesktopItemToPage(desktopIdx, it.id, desktopIdx - 1)
+                                    }
+                                },
+                                onMoveToNextPage = {
+                                    selectedItem?.let {
+                                        viewModel.moveDesktopItemToPage(desktopIdx, it.id, desktopIdx + 1)
+                                    }
+                                },
+                                onManageStack = {
+                                    selectedItem?.let { viewModel.openStackEditor(desktopIdx, it.id) }
+                                },
+                                onEditFolder = {
+                                    selectedItem?.let { viewModel.openEditFolder(desktopIdx, it.id) }
+                                },
+                                onGroupAppIntoFolder = {
+                                    selectedItem?.let {
+                                        viewModel.openCreateFolder(
+                                            pageIndex = desktopIdx,
+                                            initialPackages = listOfNotNull(it.packageName),
+                                            sourceAppItemId = it.id
+                                        )
+                                    }
+                                },
+                                onEditIcon = {
+                                    selectedItem?.packageName?.let { viewModel.setEditingIconPackage(it) }
+                                },
+                                onRemoveSelected = {
+                                    selectedItem?.let { viewModel.removeDesktopItem(desktopIdx, it.id) }
+                                },
+                                onAddApp = { viewModel.openAppPickerForPage(desktopIdx) },
+                                onAddWidget = {
+                                    pendingTargetDesktopPage = desktopIdx
+                                    viewModel.openWidgetPicker(true)
+                                },
+                                onDone = { viewModel.setDesktopEditMode(false) },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                            )
+                        }
+
+                        // Klotski Bento Desktop Canvas
                         KlotskiDesktopCanvas(
                             pageIndex = desktopIdx,
                             page = page,
                             state = state,
                             iconPipeline = viewModel.iconPipeline,
                             appWidgetBridge = viewModel.appWidgetBridge,
+                            onOpenDesktopMenu = { viewModel.openDesktopMenu(desktopIdx) },
                             onOpenStudio = { viewModel.openStudio(true) },
                             onOpenWidgets = {
                                 pendingTargetDesktopPage = desktopIdx
@@ -399,16 +521,23 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onSetTypography = { viewModel.setTypographyMode(it) },
                     onSetStatusBarMode = { viewModel.setStatusBarMode(it) },
                     onSetPulseEnabled = { viewModel.setPulseEnabled(it) },
+                    onSetGridCols = { viewModel.setGridCols(it) },
+                    onSetGridRows = { viewModel.setGridRows(it) },
+                    onAddDesktopPage = { viewModel.addDesktopPage() },
+                    onRemoveDesktopPage = { viewModel.removeLastDesktopPage() },
                     onSetDockStyle = { viewModel.setDockStyle(it) },
                     onSetDockSlotCount = { viewModel.setDockSlotCount(it) },
+                    onSetShowSearchBar = { viewModel.setShowSearchBar(it) },
+                    onSetShowSwipeIndicators = { viewModel.setShowSwipeIndicators(it) },
                     onUpdateIconStyle = { viewModel.updateIconStyle(it) },
+                    onRefreshIconPacks = { viewModel.refreshAppsAndPacks() },
+                    onPickAppToCustomizeIcon = { showIconAppChooser = true },
                     onUpdatePoled = { viewModel.updatePoledConfig(it) },
                     onOpenWidgetPicker = {
                         pendingTargetDesktopPage = currentDesktopPageIdx ?: 0
                         viewModel.openStudio(false)
                         viewModel.openWidgetPicker(true)
                     },
-                    onOpenNotificationAccess = { viewModel.openNotificationAccessSettings() },
                     onSelectAiProvider = { viewModel.setAiProvider(it) },
                     onUpdateAiModelId = { viewModel.setAiModelId(it) },
                     onOpenAiKeyPage = { viewModel.appCatalog.openWebUrl("https://aistudio.google.com/apikey") },
@@ -416,6 +545,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onClearApiKey = { viewModel.clearApiKey() },
                     onTestAiConnection = { viewModel.testAiConnection() },
                     onGenerateThemeWithAi = { brief -> viewModel.generateThemeWithAi(brief) },
+                    onApplyHistoryBlueprint = { bp -> viewModel.applyHistoryBlueprint(bp) },
                     onPickScreenshotForPalette = {
                         paletteScreenshotLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -424,17 +554,94 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onRunVisualAudit = { viewModel.runVisualAuditAndPolish() },
                     onExportJson = { exportJsonLauncher.launch("wrbycker_os_backup.json") },
                     onImportJson = { importJsonLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    isDefaultLauncher = remember(state.isStudioOpen, state.homeResetToken) {
+                        viewModel.appCatalog.isDefaultHomeLauncher()
+                    },
+                    onOpenDefaultLauncherSettings = { viewModel.appCatalog.openDefaultLauncherSettings() },
+                    onOpenAppPermissionsSettings = { viewModel.appCatalog.openOwnAppSettings() },
                     onOpenExternalUrl = { viewModel.appCatalog.openWebUrl(it) }
                 )
             }
 
-            // Widget Picker Dialog (Wrbycker vs Apps Android)
+            // Desktop Long-Press Actions BottomSheet
+            state.desktopMenuPageIndex?.let { menuPageIdx ->
+                DesktopActionsBottomSheet(
+                    pageIndex = menuPageIdx,
+                    pageCount = state.config.desktopPages.size,
+                    isEditMode = state.isDesktopEditMode,
+                    onAddApp = { viewModel.openAppPickerForPage(menuPageIdx) },
+                    onAddWidget = {
+                        pendingTargetDesktopPage = menuPageIdx
+                        viewModel.openWidgetPicker(true)
+                    },
+                    onCreateFolder = { viewModel.openCreateFolder(menuPageIdx) },
+                    onAddPage = { viewModel.addDesktopPage(navigateToNew = true) },
+                    onRemoveCurrentPage = { viewModel.requestRemoveDesktopPage(menuPageIdx) },
+                    onToggleEditMode = { viewModel.setDesktopEditMode(!state.isDesktopEditMode) },
+                    onOpenStudio = { viewModel.openStudio(true) },
+                    onDismiss = { viewModel.openDesktopMenu(null) }
+                )
+            }
+
+            // Confirm Deleting a Non-Empty Desktop Page
+            state.pendingDeletePageIndex?.let { delIdx ->
+                val pageItemsCount = state.config.desktopPages.getOrNull(delIdx)?.items?.size ?: 0
+                ConfirmDeletePageDialog(
+                    pageIndex = delIdx,
+                    itemCount = pageItemsCount,
+                    onConfirm = { viewModel.confirmRemoveDesktopPage(delIdx) },
+                    onDismiss = { viewModel.dismissDeletePageConfirmation() }
+                )
+            }
+
+            // Add App to Desktop Dialog
+            state.appPickerTargetPageIndex?.let { targetPage ->
+                DesktopAppPickerDialog(
+                    state = state,
+                    iconPipeline = viewModel.iconPipeline,
+                    onSelectApp = { app -> viewModel.addAppToDesktop(app, targetPage) },
+                    onDismiss = { viewModel.openAppPickerForPage(null) }
+                )
+            }
+
+            // Create / Edit Folder Dialog
+            state.folderEditorTarget?.let { req ->
+                FolderEditorDialog(
+                    request = req,
+                    state = state,
+                    iconPipeline = viewModel.iconPipeline,
+                    onSave = { name, packages -> viewModel.createOrUpdateFolder(req, name, packages) },
+                    onDismiss = { viewModel.closeFolderEditor() }
+                )
+            }
+
+            // Widget Stack Manager Dialog
+            state.stackEditorTarget?.let { (targetPageIdx, targetItemId) ->
+                val targetItem = state.config.desktopPages.getOrNull(targetPageIdx)?.items?.find { it.id == targetItemId }
+                if (targetItem != null) {
+                    StackManagerDialog(
+                        item = targetItem,
+                        onAddWidgetToStack = { widgetType ->
+                            viewModel.addWidgetToStack(targetPageIdx, targetItemId, widgetType)
+                        },
+                        onRemoveWidgetFromStack = { stackIdx ->
+                            viewModel.removeWidgetFromStack(targetPageIdx, targetItemId, stackIdx)
+                        },
+                        onDismiss = { viewModel.closeStackEditor() }
+                    )
+                }
+            }
+
+            // Widget Picker Dialog (wrbycker, Stacks & Apps Android)
             if (state.isWidgetPickerOpen) {
                 val providers = remember { viewModel.appWidgetBridge.installedProviders() }
                 WidgetPickerDialog(
                     androidProviders = providers,
                     onAddNativeWidget = { type ->
                         viewModel.addNativeWidget(type, pendingTargetDesktopPage)
+                    },
+                    onAddWidgetStack = { widgets ->
+                        viewModel.addWidgetStack(widgets, pendingTargetDesktopPage)
                     },
                     onSelectAndroidProvider = { providerInfo ->
                         val widgetId = viewModel.appWidgetBridge.allocateWidgetId()
@@ -445,14 +652,29 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                         val label = providerInfo.loadLabel(context.packageManager)
                             ?: providerInfo.provider.shortClassName
                         if (viewModel.appWidgetBridge.tryBindWidget(widgetId, providerInfo)) {
-                            viewModel.addAndroidWidget(widgetId, label, pendingTargetDesktopPage)
+                            finalizeOrConfigureBoundWidget(widgetId, label, providerInfo)
                         } else {
                             pendingBindWidgetId = widgetId
                             pendingBindWidgetLabel = label
+                            pendingBindProviderInfo = providerInfo
                             bindWidgetLauncher.launch(viewModel.appWidgetBridge.buildBindIntent(widgetId, providerInfo))
                         }
                     },
                     onDismiss = { viewModel.openWidgetPicker(false) }
+                )
+            }
+
+            // App chooser for per-app icon/photo customization from Studio -> Diseño
+            if (showIconAppChooser) {
+                DesktopAppPickerDialog(
+                    state = state,
+                    iconPipeline = viewModel.iconPipeline,
+                    title = "Elegir app para personalizar ícono",
+                    onSelectApp = { app ->
+                        showIconAppChooser = false
+                        viewModel.setEditingIconPackage(app.packageName)
+                    },
+                    onDismiss = { showIconAppChooser = false }
                 )
             }
 
@@ -486,40 +708,18 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
 
             // Folder Popup Dialog
             state.activeFolderId?.let { folderId ->
-                val folderItem = state.config.desktopPages.flatMap { it.items }.find { it.id == folderId }
-                if (folderItem != null) {
-                    AlertDialog(
-                        onDismissRequest = { viewModel.openFolder(null) },
-                        title = { Text(folderItem.label.ifBlank { "Carpeta" }) },
-                        text = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                folderItem.folderPackages.forEach { pkg ->
-                                    val app = state.installedApps.find { it.packageName == pkg }
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.clickable {
-                                            viewModel.launchApp(pkg, app?.activityName)
-                                        }
-                                    ) {
-                                        WrbyckerAppIcon(
-                                            packageName = pkg,
-                                            fallbackLabel = app?.label ?: pkg,
-                                            iconPipeline = viewModel.iconPipeline,
-                                            iconStyle = state.config.iconStyle,
-                                            size = 48.dp,
-                                            badgeCount = state.badgeCounts[pkg] ?: 0
-                                        )
-                                        Text(
-                                            text = (app?.label ?: pkg).take(10),
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { viewModel.openFolder(null) }) { Text("Cerrar") }
-                        }
+                val folderPageEntry = state.config.desktopPages.withIndex().firstOrNull { (_, p) ->
+                    p.items.any { it.id == folderId }
+                }
+                val folderItem = folderPageEntry?.value?.items?.find { it.id == folderId }
+                if (folderPageEntry != null && folderItem != null) {
+                    FolderOpenDialog(
+                        folderItem = folderItem,
+                        state = state,
+                        iconPipeline = viewModel.iconPipeline,
+                        onLaunchApp = { pkg, act -> viewModel.launchApp(pkg, act) },
+                        onEditFolder = { viewModel.openEditFolder(folderPageEntry.index, folderItem.id) },
+                        onDismiss = { viewModel.openFolder(null) }
                     )
                 }
             }

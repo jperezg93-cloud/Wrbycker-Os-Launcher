@@ -29,10 +29,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Widgets
@@ -64,6 +67,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -79,6 +83,7 @@ import com.wrbycker.os.core.theme.toHexString
 import com.wrbycker.os.domain.LauncherUiState
 import com.wrbycker.os.domain.PoledShieldPolicy
 import com.wrbycker.os.domain.model.AiProvider
+import com.wrbycker.os.domain.model.AiThemeBlueprint
 import com.wrbycker.os.domain.model.CustomThemeSpec
 import com.wrbycker.os.domain.model.DockStyle
 import com.wrbycker.os.domain.model.IconShapeType
@@ -101,12 +106,19 @@ fun WrbyckerStudioScreen(
     onSetTypography: (TypographyMode) -> Unit,
     onSetStatusBarMode: (StatusBarContrastMode) -> Unit,
     onSetPulseEnabled: (Boolean) -> Unit,
+    onSetGridCols: (Int) -> Unit,
+    onSetGridRows: (Int) -> Unit,
     onSetDockStyle: (DockStyle) -> Unit,
     onSetDockSlotCount: (Int) -> Unit,
+    onSetShowSearchBar: (Boolean) -> Unit,
+    onSetShowSwipeIndicators: (Boolean) -> Unit,
+    onAddDesktopPage: () -> Unit,
+    onRemoveDesktopPage: () -> Unit,
     onUpdateIconStyle: ((IconStyleConfig) -> IconStyleConfig) -> Unit,
+    onRefreshIconPacks: () -> Unit,
+    onPickAppToCustomizeIcon: () -> Unit,
     onUpdatePoled: (PoledConfig) -> Unit,
     onOpenWidgetPicker: () -> Unit,
-    onOpenNotificationAccess: () -> Unit,
     onSelectAiProvider: (AiProvider) -> Unit,
     onUpdateAiModelId: (String) -> Unit,
     onOpenAiKeyPage: () -> Unit,
@@ -114,10 +126,14 @@ fun WrbyckerStudioScreen(
     onClearApiKey: () -> Unit,
     onTestAiConnection: () -> Unit,
     onGenerateThemeWithAi: (String) -> Unit,
+    onApplyHistoryBlueprint: (AiThemeBlueprint) -> Unit,
     onPickScreenshotForPalette: () -> Unit,
     onRunVisualAudit: () -> Unit,
     onExportJson: () -> Unit,
     onImportJson: () -> Unit,
+    isDefaultLauncher: Boolean = false,
+    onOpenDefaultLauncherSettings: () -> Unit = {},
+    onOpenAppPermissionsSettings: () -> Unit = {},
     onOpenExternalUrl: (String) -> Unit
 ) {
     BackHandler { onClose() }
@@ -238,6 +254,8 @@ fun WrbyckerStudioScreen(
                             onClearApiKey = onClearApiKey,
                             onTestConnection = onTestAiConnection,
                             onGenerateThemeWithAi = onGenerateThemeWithAi,
+                            onApplyHistoryBlueprint = onApplyHistoryBlueprint,
+                            onRevertToPreviousTheme = onRestoreBackup,
                             onPickScreenshotForPalette = onPickScreenshotForPalette,
                             onRunVisualAudit = onRunVisualAudit
                         )
@@ -250,15 +268,31 @@ fun WrbyckerStudioScreen(
                             state = state,
                             onSetStatusBarMode = onSetStatusBarMode,
                             onSetPulseEnabled = onSetPulseEnabled,
+                            onSetGridCols = onSetGridCols,
+                            onSetGridRows = onSetGridRows,
                             onSetDockStyle = onSetDockStyle,
                             onSetDockSlotCount = onSetDockSlotCount,
+                            onSetShowSearchBar = onSetShowSearchBar,
+                            onSetShowSwipeIndicators = onSetShowSwipeIndicators,
+                            onAddDesktopPage = onAddDesktopPage,
+                            onRemoveDesktopPage = onRemoveDesktopPage,
                             onUpdateIconStyle = onUpdateIconStyle,
-                            onOpenNotificationAccess = onOpenNotificationAccess
+                            onRefreshIconPacks = onRefreshIconPacks,
+                            onPickAppToCustomizeIcon = onPickAppToCustomizeIcon
                         )
                     }
                 }
 
                 3 -> {
+                    item(key = "play_store_compliance") {
+                        PlayStoreComplianceSection(
+                            isDefaultLauncher = isDefaultLauncher,
+                            hasCalendarPermission = state.hasCalendarPermission,
+                            onOpenDefaultLauncherSettings = onOpenDefaultLauncherSettings,
+                            onOpenAppPermissionsSettings = onOpenAppPermissionsSettings,
+                            onOpenExternalUrl = onOpenExternalUrl
+                        )
+                    }
                     item(key = "system_poled_backup") {
                         PoledAndBackupSection(
                             state = state,
@@ -534,91 +568,94 @@ private fun DesignAndIconsSection(
     state: LauncherUiState,
     onSetStatusBarMode: (StatusBarContrastMode) -> Unit,
     onSetPulseEnabled: (Boolean) -> Unit,
+    onSetGridCols: (Int) -> Unit,
+    onSetGridRows: (Int) -> Unit,
     onSetDockStyle: (DockStyle) -> Unit,
     onSetDockSlotCount: (Int) -> Unit,
+    onSetShowSearchBar: (Boolean) -> Unit,
+    onSetShowSwipeIndicators: (Boolean) -> Unit,
+    onAddDesktopPage: () -> Unit,
+    onRemoveDesktopPage: () -> Unit,
     onUpdateIconStyle: ((IconStyleConfig) -> IconStyleConfig) -> Unit,
-    onOpenNotificationAccess: () -> Unit
+    onRefreshIconPacks: () -> Unit,
+    onPickAppToCustomizeIcon: () -> Unit
 ) {
     val palette = LocalWrbyckerPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Icon Engine
+    val outlinedContentColor = if (palette.isDark) WrbyckerBrand.Porcelain else palette.onSurface
+    val outlinedBorder = BorderStroke(
+        1.dp,
+        if (palette.isDark) WrbyckerBrand.Mint.copy(alpha = 0.65f) else palette.primaryAccent.copy(alpha = 0.50f)
+    )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.testTag("studio_design_section")
+    ) {
+        // Desktop Grid Dimensions (4/5 columns x 5/6/7 rows)
         WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("MOTOR DE ÍCONOS", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(IconShapeType.entries) { shape ->
-                        val active = state.config.iconStyle.shape == shape
+                Text("CUADRÍCULA DEL ESCRITORIO", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
+
+                Text(
+                    text = "Columnas (${state.config.gridCols})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onSurface
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(4, 5).forEach { cols ->
+                        val active = state.config.gridCols == cols
                         Surface(
-                            onClick = { onUpdateIconStyle { it.copy(shape = shape) } },
+                            onClick = { onSetGridCols(cols) },
                             shape = RoundedCornerShape(50),
-                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f)
+                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("grid_cols_$cols")
                         ) {
-                            Text(
-                                text = shape.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (active) palette.onAccent else palette.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$cols columnas",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) palette.onAccent else palette.onSurface,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
 
-                StudioToggleRow(
-                    title = "Modo monocromo real",
-                    subtitle = "Escala de grises de alto contraste con silueta interna en apps legacy",
-                    checked = state.config.iconStyle.monochromeMode,
-                    onCheckedChange = { checked -> onUpdateIconStyle { it.copy(monochromeMode = checked) } },
-                    testTag = "toggle_monochrome_icons"
-                )
-                StudioToggleRow(
-                    title = "Contorno blanco (Spatial Carbon)",
-                    subtitle = "Siluetas luminosas limpias sobre grafito/negro",
-                    checked = state.config.iconStyle.outlineWhiteMode,
-                    onCheckedChange = { checked -> onUpdateIconStyle { it.copy(outlineWhiteMode = checked) } }
-                )
-
                 Text(
-                    text = "Escala interna de íconos: ${(state.config.iconStyle.iconScale * 100).toInt()}%",
+                    text = "Filas (${state.config.gridRows})",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.onSurfaceMuted
+                    color = palette.onSurface
                 )
-                Slider(
-                    value = state.config.iconStyle.iconScale,
-                    onValueChange = { scale -> onUpdateIconStyle { it.copy(iconScale = scale) } },
-                    valueRange = 0.75f..1.20f
-                )
-
-                if (state.iconPacks.isNotEmpty()) {
-                    Text("Icon Packs instalados", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            val active = state.config.iconStyle.iconPackPackage == null
-                            Surface(
-                                onClick = { onUpdateIconStyle { it.copy(iconPackPackage = null) } },
-                                shape = RoundedCornerShape(50),
-                                color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f)
-                            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(5, 6, 7).forEach { rows ->
+                        val active = state.config.gridRows == rows
+                        Surface(
+                            onClick = { onSetGridRows(rows) },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("grid_rows_$rows")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "Sistema",
+                                    text = "$rows filas",
+                                    style = MaterialTheme.typography.labelLarge,
                                     color = if (active) palette.onAccent else palette.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                        items(state.iconPacks, key = { it.packageName }) { pack ->
-                            val active = state.config.iconStyle.iconPackPackage == pack.packageName
-                            Surface(
-                                onClick = { onUpdateIconStyle { it.copy(iconPackPackage = pack.packageName) } },
-                                shape = RoundedCornerShape(50),
-                                color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f)
-                            ) {
-                                Text(
-                                    text = pack.label,
-                                    color = if (active) palette.onAccent else palette.onSurface,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -627,28 +664,292 @@ private fun DesignAndIconsSection(
             }
         }
 
-        // Dock Customization
+        // Icon Engine: Style (Color / Monocromo AMOLED / Contorno), Shape (Círculo / Squircle / Cuadrado redondeado), Size, Show Labels
         WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("DOCK Y GESTOS", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ESTILO Y FORMA DE ÍCONOS", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
+
+                val isOutline = state.config.iconStyle.outlineWhiteMode
+                val isMono = !isOutline && state.config.iconStyle.monochromeMode
+                val isColor = !isOutline && !isMono
+
+                Text("Estilo de ícono", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
+                val styleOptions = listOf(
+                    Triple("Color", isColor, "icon_style_color") to {
+                        onUpdateIconStyle { it.copy(monochromeMode = false, outlineWhiteMode = false) }
+                    },
+                    Triple("Monocromo AMOLED", isMono, "icon_style_monochrome") to {
+                        onUpdateIconStyle { it.copy(monochromeMode = true, outlineWhiteMode = false) }
+                    },
+                    Triple("Contorno", isOutline, "icon_style_outline") to {
+                        onUpdateIconStyle { it.copy(monochromeMode = false, outlineWhiteMode = true) }
+                    }
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(styleOptions[0], styleOptions[2]).forEach { (meta, onClick) ->
+                            val (label, active, tag) = meta
+                            Surface(
+                                onClick = onClick,
+                                shape = RoundedCornerShape(50),
+                                color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag(tag)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (active) palette.onAccent else palette.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    val (monoLabel, monoActive, monoTag) = styleOptions[1].first
+                    Surface(
+                        onClick = styleOptions[1].second,
+                        shape = RoundedCornerShape(50),
+                        color = if (monoActive) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag(monoTag)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            Text(
+                                text = monoLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (monoActive) palette.onAccent else palette.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Text("Forma de ícono", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
+                val topRowShapes = listOf(
+                    IconShapeType.CIRCLE,
+                    IconShapeType.SQUIRCLE,
+                    IconShapeType.HEXAGON
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        topRowShapes.forEach { shape ->
+                            val active = state.config.iconStyle.shape == shape
+                            Surface(
+                                onClick = { onUpdateIconStyle { it.copy(shape = shape) } },
+                                shape = RoundedCornerShape(50),
+                                color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("icon_shape_${shape.name.lowercase()}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                ) {
+                                    Text(
+                                        text = shape.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (active) palette.onAccent else palette.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    val roundedSquareActive = state.config.iconStyle.shape == IconShapeType.ROUNDED_SQUARE
+                    Surface(
+                        onClick = { onUpdateIconStyle { it.copy(shape = IconShapeType.ROUNDED_SQUARE) } },
+                        shape = RoundedCornerShape(50),
+                        color = if (roundedSquareActive) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("icon_shape_rounded_square")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            Text(
+                                text = IconShapeType.ROUNDED_SQUARE.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (roundedSquareActive) palette.onAccent else palette.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Tamaño de íconos: ${(state.config.iconStyle.iconScale * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onSurfaceMuted
+                )
+                Slider(
+                    value = state.config.iconStyle.iconScale,
+                    onValueChange = { scale -> onUpdateIconStyle { it.copy(iconScale = scale) } },
+                    valueRange = 0.75f..1.25f,
+                    modifier = Modifier.testTag("icon_scale_slider")
+                )
+
+                StudioToggleRow(
+                    title = "Mostrar nombres de apps",
+                    subtitle = "Muestra u oculta las etiquetas debajo de los íconos",
+                    checked = state.config.iconStyle.showLabels,
+                    onCheckedChange = { checked -> onUpdateIconStyle { it.copy(showLabels = checked) } },
+                    testTag = "toggle_show_app_labels"
+                )
+
+                HorizontalDivider(color = palette.borderColor)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ICON PACKS EXTERNOS (ADW / NOVA / TESLACOIL)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.onSurfaceMuted,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onRefreshIconPacks,
+                        modifier = Modifier.testTag("refresh_icon_packs_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Buscar Icon Packs instalados",
+                            tint = palette.primaryAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("external_icon_packs_row")
+                ) {
+                    item(key = "pack_system") {
+                        val active = state.config.iconStyle.iconPackPackage == null
+                        Surface(
+                            onClick = { onUpdateIconStyle { it.copy(iconPackPackage = null) } },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("icon_pack_system")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                Text(
+                                    text = "Sistema",
+                                    color = if (active) palette.onAccent else palette.onSurface
+                                )
+                            }
+                        }
+                    }
+                    items(state.iconPacks, key = { it.packageName }) { pack ->
+                        val active = state.config.iconStyle.iconPackPackage == pack.packageName
+                        Surface(
+                            onClick = { onUpdateIconStyle { it.copy(iconPackPackage = pack.packageName) } },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                Text(
+                                    text = pack.label,
+                                    color = if (active) palette.onAccent else palette.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (state.iconPacks.isEmpty()) {
+                    Text(
+                        text = "Instala cualquier Icon Pack compatible (ADW, Nova o Teslacoil) y toca actualizar para aplicarlo automáticamente.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceMuted
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onPickAppToCustomizeIcon,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
+                    border = outlinedBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("design_customize_app_icon_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = if (palette.isDark) WrbyckerBrand.Mint else palette.primaryAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Foto o ícono propio por app (Photo Picker)")
+                }
+            }
+        }
+
+        // Dock Customization, Search Bar & Swipe Indicators
+        WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("DOCK, BÚSQUEDA Y GESTOS", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
+                Text("Apps en Dock", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     listOf(4, 5).forEach { count ->
                         val active = state.config.dockConfig.slotCount == count
                         Surface(
                             onClick = { onSetDockSlotCount(count) },
                             shape = RoundedCornerShape(50),
                             color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("dock_slots_$count")
                         ) {
-                            Text(
-                                text = "$count espacios",
-                                color = if (active) palette.onAccent else palette.onSurface,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 10.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "$count apps",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) palette.onAccent else palette.onSurface
+                                )
+                            }
                         }
                     }
                 }
@@ -658,26 +959,103 @@ private fun DesignAndIconsSection(
                         Surface(
                             onClick = { onSetDockStyle(style) },
                             shape = RoundedCornerShape(50),
-                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f)
+                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text(
-                                text = style.label,
-                                color = if (active) palette.onAccent else palette.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
+                                Text(
+                                    text = style.label,
+                                    color = if (active) palette.onAccent else palette.onSurface
+                                )
+                            }
                         }
                     }
                 }
+
+                StudioToggleRow(
+                    title = "Mostrar barra de búsqueda",
+                    subtitle = "Barra inferior al alcance del pulgar con búsqueda rápida y calculadora",
+                    checked = state.config.dockConfig.showSearchBar,
+                    onCheckedChange = onSetShowSearchBar,
+                    testTag = "toggle_show_search_bar"
+                )
+                StudioToggleRow(
+                    title = "Indicadores de gesto swipe",
+                    subtitle = "Línea sutil bajo cada ícono del dock con app secundaria al deslizar arriba",
+                    checked = state.config.dockConfig.showSwipeIndicators,
+                    onCheckedChange = onSetShowSwipeIndicators,
+                    testTag = "toggle_show_swipe_indicators"
+                )
             }
         }
 
-        // Status Bar Polarity, Pulse -1, and NotificationListenerService access
+        // Pages Manager, Pulse -1 & Status Bar Polarity
         WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("BARRA DE ESTADO Y PANELES", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
+                Text("PÁGINAS, PULSE (-1) Y BARRA DE ESTADO", style = MaterialTheme.typography.labelMedium, color = palette.onSurfaceMuted)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Páginas de inicio: ${state.config.desktopPages.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = palette.onSurface,
+                        modifier = Modifier.testTag("desktop_pages_count_label")
+                    )
+                    Text(
+                        text = "1–8 páginas",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onSurfaceMuted
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onRemoveDesktopPage,
+                        enabled = state.config.desktopPages.size > 1,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
+                        border = outlinedBorder,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("remove_desktop_page_button")
+                    ) {
+                        Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Quitar página", maxLines = 1)
+                    }
+                    Button(
+                        onClick = onAddDesktopPage,
+                        enabled = state.config.desktopPages.size < 8,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("add_desktop_page_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Añadir página", maxLines = 1)
+                    }
+                }
+
+                StudioToggleRow(
+                    title = "wrbycker pulse (-1)",
+                    subtitle = "Panel lateral izquierdo con telemetría real, titulares RSS y nota rápida",
+                    checked = state.config.pulseEnabled,
+                    onCheckedChange = onSetPulseEnabled,
+                    testTag = "toggle_pulse_panel"
+                )
+
+                Text("Polaridad de barra de estado", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -688,54 +1066,20 @@ private fun DesignAndIconsSection(
                             onClick = { onSetStatusBarMode(mode) },
                             shape = RoundedCornerShape(50),
                             color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
                         ) {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) palette.onAccent else palette.onSurface,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 10.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) palette.onAccent else palette.onSurface,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
-                }
-
-                StudioToggleRow(
-                    title = "Panel lateral -1 (wrbycker pulse)",
-                    subtitle = "Desliza desde la zona central hacia la derecha sin romper índices",
-                    checked = state.config.pulseEnabled,
-                    onCheckedChange = onSetPulseEnabled,
-                    testTag = "toggle_pulse_panel"
-                )
-
-                val outlinedContentColor = if (palette.isDark) WrbyckerBrand.Porcelain else palette.onSurface
-                val outlinedIconTint = if (palette.isDark) WrbyckerBrand.Mint else palette.primaryAccent
-                val outlinedBorder = BorderStroke(
-                    1.dp,
-                    if (palette.isDark) WrbyckerBrand.Mint.copy(alpha = 0.65f) else palette.primaryAccent.copy(alpha = 0.50f)
-                )
-
-                OutlinedButton(
-                    onClick = onOpenNotificationAccess,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
-                    border = outlinedBorder,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("notification_access_button")
-                ) {
-                    Icon(
-                        Icons.Default.NotificationsActive,
-                        contentDescription = null,
-                        tint = outlinedIconTint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        if (state.isNotificationAccessGranted) "Acceso a MediaSession y Badges: ACTIVO"
-                        else "Activar acceso a MediaSession y Badges"
-                    )
                 }
             }
         }
@@ -924,43 +1268,72 @@ private fun WrbyckerOfficialSignatureCard(
         )
         Spacer(Modifier.height(10.dp))
 
-        val links = listOf(
-            "La Puerta" to "https://jperezg93-cloud.github.io/Grupo-de-trabajo-Wrbycker/puerta/",
-            "Control Center" to "https://jperezg93-cloud.github.io/Grupo-de-trabajo-Wrbycker/app/",
-            "Universe" to "https://jperezg93-cloud.github.io/wrbycker-universe/"
+        val topRowLinks = listOf(
+            Triple("La Puerta", "https://sites.google.com/view/wrbycker", "ecosystem_link_la_puerta"),
+            Triple("Universe", "https://jperezg93-cloud.github.io/wrbycker-universe/", "ecosystem_link_universe")
         )
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            links.forEach { (title, url) ->
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xFF141720))
-                        .border(1.dp, Color(0x269B75EF), RoundedCornerShape(50))
-                        .clickable { onOpenExternalUrl(url) }
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = WrbyckerBrand.Porcelain,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = title,
-                        tint = WrbyckerBrand.Pleca,
-                        modifier = Modifier.size(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                topRowLinks.forEach { (title, url, tag) ->
+                    EcosystemLinkPill(
+                        title = title,
+                        onClick = { onOpenExternalUrl(url) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(tag)
                     )
                 }
             }
+            EcosystemLinkPill(
+                title = "Control Center",
+                onClick = {
+                    onOpenExternalUrl("https://jperezg93-cloud.github.io/Grupo-de-trabajo-Wrbycker/app/")
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ecosystem_link_control_center")
+            )
         }
+    }
+}
+
+@Composable
+private fun EcosystemLinkPill(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0xFF141720))
+            .border(1.dp, Color(0x269B75EF), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = WrbyckerBrand.Porcelain,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "↗",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = WrbyckerBrand.Pleca
+        )
     }
 }
 

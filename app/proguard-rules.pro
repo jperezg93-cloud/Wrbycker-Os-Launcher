@@ -22,9 +22,8 @@
 # Keep JSON Backup & Cache codecs
 -keep class com.wrbycker.os.data.JsonBackupCodec { *; }
 
-# Keep Android launcher Activity, NotificationListenerService, and MediaSession bridge
+# Keep Android launcher Activity and zero-permission media bridge
 -keep public class com.example.MainActivity { *; }
--keep public class com.wrbycker.os.engine.WrbyckerNotificationListenerService { *; }
 -keep interface com.wrbycker.os.engine.MediaNotificationsBridge { *; }
 -keep class com.wrbycker.os.engine.DefaultMediaNotificationsBridge { *; }
 -keep class com.wrbycker.os.engine.ActiveMediaSnapshot { *; }

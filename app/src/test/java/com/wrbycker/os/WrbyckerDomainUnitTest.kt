@@ -1,5 +1,6 @@
 package com.wrbycker.os
 
+import com.wrbycker.os.ai.AiArtDirectorClient
 import com.wrbycker.os.data.JsonBackupCodec
 import com.wrbycker.os.domain.DockGesturePolicy
 import com.wrbycker.os.domain.DockSwipeAction
@@ -10,10 +11,14 @@ import com.wrbycker.os.domain.ResizeEdge
 import com.wrbycker.os.domain.RichTextParser
 import com.wrbycker.os.domain.model.DesktopItemKind
 import com.wrbycker.os.domain.model.DesktopItemRecord
+import com.wrbycker.os.domain.model.DockConfig
 import com.wrbycker.os.domain.model.GridRect
+import com.wrbycker.os.domain.model.IconShapeType
+import com.wrbycker.os.domain.model.IconStyleConfig
 import com.wrbycker.os.domain.model.LauncherConfig
 import com.wrbycker.os.domain.model.NativeWidgetType
 import com.wrbycker.os.domain.model.ThemePresetId
+import com.wrbycker.os.domain.model.defaultDesktopPages
 import com.wrbycker.os.engine.OpenMeteoWeatherClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +74,40 @@ class WrbyckerDomainUnitTest {
     }
 
     @Test
+    fun `klotski clamps wide widgets cleanly when grid shrinks to 4 columns`() {
+        val wideWidget = DesktopItemRecord(
+            id = "w_wide",
+            kind = DesktopItemKind.NATIVE_WIDGET,
+            rect = GridRect(0, 0, 5, 1),
+            widgetType = NativeWidgetType.AT_A_GLANCE
+        )
+        val edgeApp = DesktopItemRecord(
+            id = "app_edge",
+            kind = DesktopItemKind.APP,
+            rect = GridRect(4, 2, 1, 1),
+            label = "Edge"
+        )
+        val clamped = KlotskiLayoutEngine.clampItemsToGrid(listOf(wideWidget, edgeApp), gridCols = 4, gridRows = 5)
+        val newWide = clamped.first { it.id == "w_wide" }.rect
+        val newEdge = clamped.first { it.id == "app_edge" }.rect
+        assertTrue(newWide.endCol <= 4)
+        assertEquals(4, newWide.colSpan)
+        assertTrue(newEdge.endCol <= 4)
+        assertTrue(newEdge.endRow <= 5)
+    }
+
+    @Test
+    fun `gemini model id normalization strips models prefix and builds safe v1beta route`() {
+        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("models/gemini-2.5-flash"))
+        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("/models/gemini-2.5-flash:generateContent"))
+        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("   "))
+        assertEquals(
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+            AiArtDirectorClient.buildGeminiSafeRoute("models/gemini-2.5-flash")
+        )
+    }
+
+    @Test
     fun `quick math evaluator computes expressions safely`() {
         assertEquals("168", QuickMathEvaluator.evaluateOrNull("24*7"))
         assertEquals("50", QuickMathEvaluator.evaluateOrNull("(120 + 30) / 3"))
@@ -88,12 +127,24 @@ class WrbyckerDomainUnitTest {
     }
 
     @Test
-    fun `json backup codec round trips config without leaking secrets`() {
+    fun `json backup codec round trips config and design fields without leaking secrets`() {
         val codec = JsonBackupCodec()
         val original = LauncherConfig(
             activeThemeId = ThemePresetId.PORCELAIN_GLASS,
             pulseEnabled = false,
-            deepFocusActive = true
+            deepFocusActive = true,
+            gridCols = 4,
+            gridRows = 6,
+            iconStyle = IconStyleConfig(
+                shape = IconShapeType.ROUNDED_SQUARE,
+                monochromeMode = true,
+                showLabels = false
+            ),
+            dockConfig = DockConfig(
+                slotCount = 4,
+                showSearchBar = false,
+                showSwipeIndicators = false
+            )
         )
         val exported = codec.exportBackupJson(original)
         assertFalse(exported.contains("apiKey", ignoreCase = true))
@@ -102,6 +153,12 @@ class WrbyckerDomainUnitTest {
         assertEquals(ThemePresetId.PORCELAIN_GLASS, imported.config.activeThemeId)
         assertEquals(false, imported.config.pulseEnabled)
         assertEquals(true, imported.config.deepFocusActive)
+        assertEquals(4, imported.config.gridCols)
+        assertEquals(6, imported.config.gridRows)
+        assertEquals(IconShapeType.ROUNDED_SQUARE, imported.config.iconStyle.shape)
+        assertEquals(false, imported.config.iconStyle.showLabels)
+        assertEquals(false, imported.config.dockConfig.showSearchBar)
+        assertEquals(false, imported.config.dockConfig.showSwipeIndicators)
     }
 
     @Test
@@ -158,5 +215,152 @@ class WrbyckerDomainUnitTest {
             assertTrue("Shift X ($sx) must remain <= 2px", sx in 0..2)
             assertTrue("Shift Y ($sy) must remain <= 2px", sy in 0..2)
         }
+    }
+
+    @Test
+    fun `ai art director normalizes gemini modelId and builds exact safe route`() {
+        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("models/gemini-2.5-flash"))
+        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("  /models/gemini-2.5-flash:generateContent  "))
+        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("   "))
+        assertEquals("gemini-2.5-pro", AiArtDirectorClient.normalizeGeminiModelId("models/gemini-2.5-pro"))
+        assertEquals(
+            "/v1beta/models/gemini-2.5-flash:generateContent",
+            AiArtDirectorClient.buildGeminiSafeRoute("models/gemini-2.5-flash")
+        )
+        assertFalse(AiArtDirectorClient.buildGeminiSafeRoute("gemini-2.5-flash").contains("key="))
+    }
+
+    @Test
+    fun `klotski clamps items cleanly when switching grid columns and rows`() {
+        val defaultItems = defaultDesktopPages().first().items
+        val clamped4x6 = KlotskiLayoutEngine.clampItemsToGrid(defaultItems, gridCols = 4, gridRows = 6)
+        assertEquals(defaultItems.size, clamped4x6.size)
+        clamped4x6.forEach { item ->
+            assertTrue(
+                "Item ${item.id} must fit inside 4x6 grid (${item.rect})",
+                KlotskiLayoutEngine.isInsideGrid(item.rect, gridCols = 4, gridRows = 6)
+            )
+        }
+    }
+
+    @Test
+    fun `json backup codec persists all studio design controls`() {
+        val codec = JsonBackupCodec()
+        val cfg = LauncherConfig(
+            gridCols = 4,
+            gridRows = 7,
+            pulseEnabled = false,
+            dockConfig = DockConfig(slotCount = 4, showSearchBar = false, showSwipeIndicators = false),
+            iconStyle = IconStyleConfig(
+                shape = IconShapeType.ROUNDED_SQUARE,
+                monochromeMode = true,
+                outlineWhiteMode = false,
+                iconScale = 1.15f,
+                showLabels = false
+            )
+        )
+        val decoded = codec.decodeConfig(codec.encodeConfig(cfg))!!
+        assertEquals(4, decoded.gridCols)
+        assertEquals(7, decoded.gridRows)
+        assertFalse(decoded.pulseEnabled)
+        assertEquals(4, decoded.dockConfig.slotCount)
+        assertFalse(decoded.dockConfig.showSearchBar)
+        assertFalse(decoded.dockConfig.showSwipeIndicators)
+        assertEquals(IconShapeType.ROUNDED_SQUARE, decoded.iconStyle.shape)
+        assertTrue(decoded.iconStyle.monochromeMode)
+        assertFalse(decoded.iconStyle.showLabels)
+        assertEquals(1.15f, decoded.iconStyle.iconScale, 0.001f)
+    }
+
+    @Test
+    fun `json backup codec preserves weather telemetry widgets stacks and desktop folders`() {
+        val codec = JsonBackupCodec()
+        val page = com.wrbycker.os.domain.model.DesktopPage(
+            id = "p_custom",
+            items = listOf(
+                DesktopItemRecord(
+                    id = "w_weather",
+                    kind = DesktopItemKind.NATIVE_WIDGET,
+                    rect = GridRect(0, 0, 2, 2),
+                    label = NativeWidgetType.WEATHER_CARD.label,
+                    widgetType = NativeWidgetType.WEATHER_CARD
+                ),
+                DesktopItemRecord(
+                    id = "w_telemetry",
+                    kind = DesktopItemKind.NATIVE_WIDGET,
+                    rect = GridRect(2, 0, 3, 2),
+                    label = NativeWidgetType.TELEMETRY_HUD.label,
+                    widgetType = NativeWidgetType.TELEMETRY_HUD
+                ),
+                DesktopItemRecord(
+                    id = "ws_1",
+                    kind = DesktopItemKind.WIDGET_STACK,
+                    rect = GridRect(0, 2, 3, 2),
+                    label = "Stack (3)",
+                    stackWidgets = listOf(
+                        NativeWidgetType.CLOCK_MATRIX,
+                        NativeWidgetType.NEURAL_CORE,
+                        NativeWidgetType.QUICK_CONTROLS
+                    ),
+                    stackActiveIndex = 1
+                ),
+                DesktopItemRecord(
+                    id = "f_work",
+                    kind = DesktopItemKind.FOLDER,
+                    rect = GridRect(3, 2, 1, 1),
+                    label = "Trabajo",
+                    folderPackages = listOf("com.example.a", "com.example.b")
+                )
+            )
+        )
+        val cfg = LauncherConfig(desktopPages = listOf(page))
+        val decoded = codec.decodeConfig(codec.encodeConfig(cfg))!!
+        val items = decoded.desktopPages.first().items
+        assertEquals(NativeWidgetType.WEATHER_CARD, items.first { it.id == "w_weather" }.widgetType)
+        assertEquals(NativeWidgetType.TELEMETRY_HUD, items.first { it.id == "w_telemetry" }.widgetType)
+        val stack = items.first { it.id == "ws_1" }
+        assertEquals(3, stack.stackWidgets.size)
+        assertEquals(1, stack.stackActiveIndex)
+        val folder = items.first { it.id == "f_work" }
+        assertEquals("Trabajo", folder.label)
+        assertEquals(listOf("com.example.a", "com.example.b"), folder.folderPackages)
+    }
+
+    @Test
+    fun `json backup codec round trips ai theme blueprints history and custom theme overrides`() {
+        val codec = JsonBackupCodec()
+        val blueprint = com.wrbycker.os.domain.model.AiThemeBlueprint(
+            id = "bp_pixel",
+            themeName = "Pixel Matrix",
+            basePreset = ThemePresetId.WRBYCKER_AMOLED,
+            backgroundHex = "#080B12",
+            surfaceHex = "#101624",
+            accentHex = "#75EBCB",
+            secondaryAccentHex = "#9B75EF",
+            fontFamily = com.wrbycker.os.domain.model.AiFontChoice.SILKSCREEN,
+            backdropPattern = com.wrbycker.os.domain.model.CustomBackdropPattern.PIXEL_GRID,
+            cardCornerRadiusDp = 2,
+            cardBorderWidthDp = 2f,
+            iconStyleMode = com.wrbycker.os.domain.model.AiIconStyleMode.OUTLINE,
+            iconShape = IconShapeType.ROUNDED_SQUARE
+        )
+        val cfg = LauncherConfig(
+            customTheme = com.wrbycker.os.domain.model.CustomThemeSpec(
+                backgroundHex = blueprint.backgroundHex,
+                surfaceHex = blueprint.surfaceHex,
+                accentHex = blueprint.accentHex,
+                fontFamilyOverride = blueprint.fontFamily,
+                backdropPatternOverride = blueprint.backdropPattern,
+                cardCornerRadiusDp = 2,
+                cardBorderWidthDp = 2f
+            ),
+            aiThemeHistory = listOf(blueprint)
+        )
+        val decoded = codec.decodeConfig(codec.encodeConfig(cfg))!!
+        assertEquals(com.wrbycker.os.domain.model.AiFontChoice.SILKSCREEN, decoded.customTheme.fontFamilyOverride)
+        assertEquals(com.wrbycker.os.domain.model.CustomBackdropPattern.PIXEL_GRID, decoded.customTheme.backdropPatternOverride)
+        assertEquals(2, decoded.customTheme.cardCornerRadiusDp)
+        assertEquals(1, decoded.aiThemeHistory.size)
+        assertEquals("Pixel Matrix", decoded.aiThemeHistory.first().themeName)
     }
 }

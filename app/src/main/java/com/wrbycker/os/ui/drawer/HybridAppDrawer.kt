@@ -257,6 +257,7 @@ fun HybridAppDrawer(
                                     )
                                 }
                             }
+                            val drawerCols = state.config.gridCols.coerceIn(4, 5)
                             if (appsInCat.isEmpty()) {
                                 Text(
                                     text = "Categoría vacía",
@@ -264,7 +265,7 @@ fun HybridAppDrawer(
                                     color = palette.onSurfaceMuted
                                 )
                             } else {
-                                appsInCat.chunked(4).forEach { rowApps ->
+                                appsInCat.chunked(drawerCols).forEach { rowApps ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -279,7 +280,7 @@ fun HybridAppDrawer(
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
-                                        repeat(4 - rowApps.size) {
+                                        repeat(drawerCols - rowApps.size) {
                                             Spacer(Modifier.weight(1f))
                                         }
                                     }
@@ -296,9 +297,10 @@ fun HybridAppDrawer(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
+                val drawerCols = state.config.gridCols.coerceIn(4, 5)
                 LazyVerticalGrid(
                     state = azGridState,
-                    columns = GridCells.Fixed(4),
+                    columns = GridCells.Fixed(drawerCols),
                     contentPadding = PaddingValues(start = 14.dp, end = 44.dp, top = 8.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -522,17 +524,19 @@ private fun DrawerAppCell(
             fallbackLabel = displayLabel,
             iconPipeline = iconPipeline,
             iconStyle = state.config.iconStyle,
-            size = 48.dp,
+            size = (46.dp * state.config.iconStyle.iconScale).coerceIn(36.dp, 58.dp),
             badgeCount = state.badgeCounts[app.packageName] ?: 0
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = displayLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.onBackground,
-            textAlign = TextAlign.Center,
-            maxLines = 2
-        )
+        if (state.config.iconStyle.showLabels) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.onBackground,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        }
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
+import com.wrbycker.os.domain.model.CustomBackdropPattern
 import com.wrbycker.os.domain.model.CustomThemeSpec
 import com.wrbycker.os.domain.model.IconShapeType
 import com.wrbycker.os.domain.model.ThemePresetId
@@ -26,7 +27,10 @@ enum class BackdropPattern {
     FLUTED_HEX_NIGHT,
     CARBON_INDUSTRIAL,
     GLASS_PASTEL,
-    DYNAMIC_WALLPAPER
+    DYNAMIC_WALLPAPER,
+    SOLID_POLED,
+    PIXEL_GRID,
+    SUBTLE_GRADIENT
 }
 
 @Immutable
@@ -48,7 +52,9 @@ data class ResolvedThemePalette(
     val pattern: BackdropPattern,
     val defaultIconShape: IconShapeType,
     val defaultOutlineWhiteIcons: Boolean,
-    val solidCardOpacityEnforced: Boolean
+    val solidCardOpacityEnforced: Boolean,
+    val cardCornerRadiusDp: Int = 22,
+    val cardBorderWidthDp: Float = 1f
 )
 
 data class CuratedSwatch(
@@ -238,12 +244,29 @@ fun resolveThemePalette(
     } else {
         Color(0xFF32394F)
     }
+    val resolvedPattern = when (custom.backdropPatternOverride) {
+        CustomBackdropPattern.SOLID_POLED -> BackdropPattern.SOLID_POLED
+        CustomBackdropPattern.MICRO_DOT -> BackdropPattern.MICRO_DOT_POLED
+        CustomBackdropPattern.PIXEL_GRID -> BackdropPattern.PIXEL_GRID
+        CustomBackdropPattern.SUBTLE_GRADIENT -> BackdropPattern.SUBTLE_GRADIENT
+        null -> base.pattern
+    }
+    val resolvedBgSecondary = if (custom.backgroundHex != null) {
+        val blendTarget = if (isDarkBg) Color(0xFF14192B) else Color(0xFFE9ECF6)
+        Color(ColorUtils.blendARGB(bg.toArgb(), blendTarget.toArgb(), 0.25f))
+    } else {
+        base.backgroundSecondary
+    }
+    val resolvedRadius = (custom.cardCornerRadiusDp ?: base.cardCornerRadiusDp).coerceIn(0, 28)
+    val resolvedBorderWidth = (custom.cardBorderWidthDp ?: base.cardBorderWidthDp).coerceIn(0.5f, 3f)
+
     return base.copy(
         background = bg,
+        backgroundSecondary = resolvedBgSecondary,
         cardSurface = surface,
         cardAlpha = if (solidEnforced) 1f else base.cardAlpha,
         glassSurface = surface.copy(alpha = if (solidEnforced) 0.96f else 0.84f),
-        borderColor = onSurf.copy(alpha = if (isDarkBg) 0.20f else 0.15f),
+        borderColor = onSurf.copy(alpha = if (isDarkBg) 0.24f else 0.16f),
         primaryAccent = accent,
         secondaryAccent = secondary,
         onBackground = onBg,
@@ -251,6 +274,9 @@ fun resolveThemePalette(
         onSurfaceMuted = muted,
         onAccent = onAccent,
         isDark = isDarkBg,
-        solidCardOpacityEnforced = solidEnforced
+        pattern = resolvedPattern,
+        solidCardOpacityEnforced = solidEnforced,
+        cardCornerRadiusDp = resolvedRadius,
+        cardBorderWidthDp = resolvedBorderWidth
     )
 }

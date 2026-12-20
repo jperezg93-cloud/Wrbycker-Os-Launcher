@@ -64,6 +64,7 @@ class AppCatalogEngine(private val context: Context) {
 
     suspend fun loadInstalledIconPacks(): List<IconPackInfo> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        val ownPkg = context.packageName
         val actions = listOf(
             "org.adw.launcher.THEMES",
             "com.novalauncher.THEME",
@@ -72,11 +73,11 @@ class AppCatalogEngine(private val context: Context) {
         val packs = linkedMapOf<String, IconPackInfo>()
         actions.forEach { action ->
             val resolved = runCatching {
-                pm.queryIntentActivities(Intent(action), PackageManager.MATCH_DEFAULT_ONLY)
+                pm.queryIntentActivities(Intent(action), PackageManager.MATCH_ALL)
             }.getOrDefault(emptyList())
             resolved.forEach { ri ->
                 val pkg = ri.activityInfo.packageName
-                if (!packs.containsKey(pkg)) {
+                if (pkg != ownPkg && !packs.containsKey(pkg)) {
                     packs[pkg] = IconPackInfo(
                         packageName = pkg,
                         label = ri.loadLabel(pm).toString().ifBlank { pkg }
@@ -128,6 +129,36 @@ class AppCatalogEngine(private val context: Context) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }
+    }
+
+    fun openOwnAppSettings() {
+        openAppInfo(context.packageName)
+    }
+
+    fun isDefaultHomeLauncher(): Boolean {
+        return runCatching {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolved?.activityInfo?.packageName == context.packageName
+        }.getOrDefault(false)
+    }
+
+    fun openDefaultLauncherSettings() {
+        val openedHome = runCatching {
+            val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!openedHome) {
+            runCatching {
+                val fallback = Intent(Settings.ACTION_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+            }
         }
     }
 

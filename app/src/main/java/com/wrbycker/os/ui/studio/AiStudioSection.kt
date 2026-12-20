@@ -20,8 +20,10 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,13 +47,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wrbycker.os.core.theme.JetBrainsMonoFontFamily
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.WrbyckerBrand
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
+import com.wrbycker.os.core.theme.parseHexColorOrNull
 import com.wrbycker.os.domain.LauncherUiState
 import com.wrbycker.os.domain.RichTextParser
 import com.wrbycker.os.domain.model.AiProvider
+import com.wrbycker.os.domain.model.AiThemeBlueprint
 
 @Composable
 fun AiStudioSection(
@@ -63,6 +69,8 @@ fun AiStudioSection(
     onClearApiKey: () -> Unit,
     onTestConnection: () -> Unit,
     onGenerateThemeWithAi: (String) -> Unit,
+    onApplyHistoryBlueprint: (AiThemeBlueprint) -> Unit,
+    onRevertToPreviousTheme: () -> Unit,
     onPickScreenshotForPalette: () -> Unit,
     onRunVisualAudit: () -> Unit
 ) {
@@ -78,14 +86,14 @@ fun AiStudioSection(
         mutableStateOf(state.config.aiConfig.modelId)
     }
     var artBrief by remember {
-        mutableStateOf("Estudio minimalista pOLED con acento violeta #7239FC y menta #75EBCB")
+        mutableStateOf("Tema pixel retro oscuro con acento menta y bordes rectos")
     }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.testTag("ai_studio_section")
     ) {
-        // Live BYOK status summary banner (strict wrbycker palette: #7239FC / #75EBCB / #FDFDFD / #0B0E19)
+        // Live BYOK status summary banner
         WrbyckerCardContainer(accentBorder = true, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -108,7 +116,8 @@ fun AiStudioSection(
                         text = "${state.config.aiConfig.provider.label} · ${state.config.aiConfig.modelId}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.onSurface,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -140,7 +149,7 @@ fun AiStudioSection(
             }
         }
 
-        // BYOK Controls card (Provider, editable modelId, Keystore AES-GCM key, Test connection)
+        // BYOK Controls card
         WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -163,7 +172,6 @@ fun AiStudioSection(
                     )
                 }
 
-                // Provider segmented selector (Gemini API / OpenRouter)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -200,7 +208,6 @@ fun AiStudioSection(
                     }
                 }
 
-                // Editable modelId field
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -228,12 +235,11 @@ fun AiStudioSection(
                 }
 
                 Text(
-                    text = "Tu llave viaja solo por HTTPS directo y se cifra en Android Keystore (AES-GCM). Sin Firebase ni servidores propios.",
+                    text = "JSON estricto directo por HTTPS con llave cifrada en Android Keystore (AES-GCM).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.onSurfaceMuted
                 )
 
-                // Keystore-encrypted API Key field
                 OutlinedTextField(
                     value = apiKeyDraft,
                     onValueChange = { apiKeyDraft = it },
@@ -331,7 +337,7 @@ fun AiStudioSection(
             }
         }
 
-        // Art Director card (Online BYOK + Offline Palette)
+        // Real AI Theme Blueprint Generator Card
         WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -348,13 +354,13 @@ fun AiStudioSection(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Director de Arte de Temas Totales",
+                        text = "Generador de Temas IA (JSON real)",
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.onSurface
                     )
                 }
                 Text(
-                    text = "Compone paleta, íconos y layout de widgets. Sin API funciona 100% local con Palette.",
+                    text = "Aplica paleta validada WCAG AA, tipografía real (Silkscreen para pixel), patrón de fondo, bordes e íconos.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.onSurfaceMuted
                 )
@@ -362,8 +368,10 @@ fun AiStudioSection(
                 OutlinedTextField(
                     value = artBrief,
                     onValueChange = { artBrief = it },
-                    label = { Text("Dirección creativa del tema") },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Describe el estilo del tema") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_theme_brief_input"),
                     minLines = 2,
                     maxLines = 3
                 )
@@ -410,28 +418,122 @@ fun AiStudioSection(
                     }
                 }
 
-                state.lastAiBundle?.let { bundle ->
-                    val richNotes = remember(bundle.artDirectionNotes) {
-                        RichTextParser.toAnnotatedString(bundle.artDirectionNotes)
-                    }
-                    Column(
+                if (state.hasPreThemeBackup) {
+                    OutlinedButton(
+                        onClick = onRevertToPreviousTheme,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
+                        border = outlinedBorder,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.background.copy(alpha = 0.50f))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag("ai_revert_previous_button")
                     ) {
-                        Text(
-                            text = bundle.themeName,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (palette.isDark) WrbyckerBrand.Mint else WrbyckerBrand.Violet
+                        Icon(
+                            Icons.Default.Restore,
+                            contentDescription = "Revertir al tema anterior",
+                            tint = outlinedAccentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Revertir al anterior")
+                    }
+                }
+
+                // Real Blueprint Result Card (zero invented filler text: actual HEX swatches + real properties)
+                state.lastAiBlueprint?.let { bp ->
+                    BlueprintSpecCard(
+                        blueprint = bp,
+                        modifier = Modifier.testTag("ai_blueprint_result_card")
+                    )
+                }
+            }
+        }
+
+        // Last 5 generated themes history (persisted in DataStore)
+        if (state.config.aiThemeHistory.isNotEmpty()) {
+            WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .testTag("ai_theme_history_card"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            tint = palette.secondaryAccent,
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = richNotes,
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "Historial IA (últimos ${state.config.aiThemeHistory.size}/5)",
+                            style = MaterialTheme.typography.titleMedium,
                             color = palette.onSurface
                         )
+                    }
+
+                    state.config.aiThemeHistory.forEachIndexed { idx, entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.background.copy(alpha = 0.50f))
+                                .border(1.dp, palette.borderColor, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = entry.themeName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(
+                                        entry.backgroundHex,
+                                        entry.surfaceHex,
+                                        entry.accentHex,
+                                        entry.secondaryAccentHex
+                                    ).forEach { hex ->
+                                        val swatchColor = parseHexColorOrNull(hex) ?: palette.primaryAccent
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor)
+                                                .border(1.dp, palette.onSurface.copy(alpha = 0.25f), CircleShape)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = "${entry.fontFamily.label} · ${entry.backdropPattern.label} · ${entry.iconStyleMode.label} (${entry.iconShape.label})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.onSurfaceMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = { onApplyHistoryBlueprint(entry) },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
+                                border = outlinedBorder,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("ai_history_apply_$idx")
+                            ) {
+                                Text("Aplicar", maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
@@ -494,5 +596,106 @@ fun AiStudioSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BlueprintSpecCard(
+    blueprint: AiThemeBlueprint,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.background.copy(alpha = 0.52f))
+            .border(1.dp, palette.primaryAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = blueprint.themeName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = if (palette.isDark) WrbyckerBrand.Mint else WrbyckerBrand.Violet,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                "Fondo" to blueprint.backgroundHex,
+                "Tarjeta" to blueprint.surfaceHex,
+                "Acento" to blueprint.accentHex,
+                "Sec." to blueprint.secondaryAccentHex
+            ).forEach { (label, hex) ->
+                val color = parseHexColorOrNull(hex) ?: palette.primaryAccent
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.cardSurface.copy(alpha = 0.85f))
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                            .border(1.dp, palette.onSurface.copy(alpha = 0.25f), CircleShape)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onSurfaceMuted,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = hex,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            BlueprintMetaRow("Tipografía", blueprint.fontFamily.label)
+            BlueprintMetaRow("Patrón fondo", blueprint.backdropPattern.label)
+            BlueprintMetaRow("Tarjetas", "Radio ${blueprint.cardCornerRadiusDp}dp · Borde ${blueprint.cardBorderWidthDp}dp")
+            BlueprintMetaRow("Íconos", "${blueprint.iconStyleMode.label} · ${blueprint.iconShape.label}")
+        }
+    }
+}
+
+@Composable
+private fun BlueprintMetaRow(label: String, value: String) {
+    val palette = LocalWrbyckerPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.onSurfaceMuted
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = palette.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

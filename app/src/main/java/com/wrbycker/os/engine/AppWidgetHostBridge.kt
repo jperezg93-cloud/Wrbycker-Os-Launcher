@@ -67,9 +67,23 @@ class AppWidgetHostBridge(private val context: Context) {
         }
     }
 
+    fun getProviderInfo(appWidgetId: Int): AppWidgetProviderInfo? {
+        if (appWidgetId < 0) return null
+        return runCatching { appWidgetManager.getAppWidgetInfo(appWidgetId) }.getOrNull()
+    }
+
+    fun buildConfigureIntent(appWidgetId: Int, info: AppWidgetProviderInfo?): Intent? {
+        val configureComponent = info?.configure ?: return null
+        if (appWidgetId < 0) return null
+        return Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+            component = configureComponent
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        }
+    }
+
     fun isWidgetBound(appWidgetId: Int): Boolean {
         if (appWidgetId < 0) return false
-        return runCatching { appWidgetManager.getAppWidgetInfo(appWidgetId) != null }.getOrDefault(false)
+        return getProviderInfo(appWidgetId) != null
     }
 
     fun createHostView(appWidgetId: Int): AppWidgetHostView? {

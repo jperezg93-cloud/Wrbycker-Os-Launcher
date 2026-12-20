@@ -15,8 +15,10 @@ import com.wrbycker.os.ai.OfflinePaletteDirector
 import com.wrbycker.os.core.theme.ResolvedThemePalette
 import com.wrbycker.os.core.theme.resolveThemePalette
 import com.wrbycker.os.data.LauncherPreferencesStore
+import com.wrbycker.os.domain.model.AiFontChoice
+import com.wrbycker.os.domain.model.AiIconStyleMode
 import com.wrbycker.os.domain.model.AiProvider
-import com.wrbycker.os.domain.model.AiThemeBundle
+import com.wrbycker.os.domain.model.AiThemeBlueprint
 import com.wrbycker.os.domain.model.AppCategory
 import com.wrbycker.os.domain.model.CalendarEventInfo
 import com.wrbycker.os.domain.model.CheckableNote
@@ -61,7 +63,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
+
+data class FolderEditorRequest(
+    val pageIndex: Int,
+    val folderId: String? = null,
+    val initialName: String = "Carpeta",
+    val initialPackages: List<String> = emptyList(),
+    val sourceAppItemId: String? = null
+)
 
 data class LauncherUiState(
     val config: LauncherConfig = LauncherConfig(),
@@ -75,13 +87,18 @@ data class LauncherUiState(
     val isMusicActive: Boolean = false,
     val activeMedia: ActiveMediaSnapshot = ActiveMediaSnapshot(),
     val badgeCounts: Map<String, Int> = emptyMap(),
-    val isNotificationAccessGranted: Boolean = false,
     val rssHeadlines: List<RssHeadline> = emptyList(),
     val isRefreshingRss: Boolean = false,
     val isDrawerOpen: Boolean = false,
     val isStudioOpen: Boolean = false,
     val isWidgetPickerOpen: Boolean = false,
     val isWeatherEditorOpen: Boolean = false,
+    val isDesktopEditMode: Boolean = false,
+    val desktopMenuPageIndex: Int? = null,
+    val pendingDeletePageIndex: Int? = null,
+    val appPickerTargetPageIndex: Int? = null,
+    val folderEditorTarget: FolderEditorRequest? = null,
+    val stackEditorTarget: Pair<Int, String>? = null,
     val activeFolderId: String? = null,
     val editingItemId: String? = null,
     val editingIconPackage: String? = null,
@@ -90,10 +107,11 @@ data class LauncherUiState(
     val maskedApiKey: String = "",
     val aiStatusMessage: String? = null,
     val isAiBusy: Boolean = false,
-    val lastAiBundle: AiThemeBundle? = null,
+    val lastAiBlueprint: AiThemeBlueprint? = null,
     val lastAuditReport: ContrastAuditReport? = null,
     val snackbarMessage: String? = null,
-    val homeResetToken: Int = 0
+    val homeResetToken: Int = 0,
+    val pageJumpRequest: Pair<Int, Int>? = null
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -138,7 +156,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (!hasUserMutatedConfig) {
                 val resolved = resolveThemePalette(saved.activeThemeId, saved.customTheme)
                 _uiState.update { state ->
-                    state.copy(config = saved, palette = resolved)
+                    state.copy(
+                        config = saved,
+                        palette = resolved,
+                        lastAiBlueprint = state.lastAiBlueprint ?: saved.aiThemeHistory.firstOrNull()
+                    )
                 }
             }
         }
@@ -150,7 +172,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun observeMediaAndNotifications() {
-        mediaBridge.refreshAccessState(getApplication())
+        mediaBridge.refreshPlaybackState(getApplication())
         viewModelScope.launch {
             mediaBridge.activeMedia.collect { snap ->
                 _uiState.update {
@@ -164,11 +186,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             mediaBridge.badgeCounts.collect { counts ->
                 _uiState.update { it.copy(badgeCounts = counts) }
-            }
-        }
-        viewModelScope.launch {
-            mediaBridge.isListenerGranted.collect { granted ->
-                _uiState.update { it.copy(isNotificationAccessGranted = granted) }
             }
         }
     }
@@ -187,7 +204,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onResumeLauncher() {
-        mediaBridge.refreshAccessState(getApplication())
+        mediaBridge.refreshPlaybackState(getApplication())
         refreshTelemetryAndCalendar()
     }
 
@@ -211,10 +228,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(snackbarMessage = "Vinculación de widget cancelada sin fugas de ID.")
         }
-    }
-
-    fun openNotificationAccessSettings() {
-        mediaBridge.openNotificationAccessSettings(getApplication())
     }
 
     fun refreshAppsAndPacks() {
@@ -316,6 +329,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 isStudioOpen = false,
                 isWidgetPickerOpen = false,
                 isWeatherEditorOpen = false,
+                isDesktopEditMode = false,
+                desktopMenuPageIndex = null,
+                pendingDeletePageIndex = null,
+                appPickerTargetPageIndex = null,
+                folderEditorTarget = null,
+                stackEditorTarget = null,
                 activeFolderId = null,
                 editingItemId = null,
                 editingIconPackage = null,
@@ -329,6 +348,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 isDrawerOpen = open,
                 isStudioOpen = if (open) false else it.isStudioOpen,
+                isDesktopEditMode = if (open) false else it.isDesktopEditMode,
+                desktopMenuPageIndex = null,
                 editingItemId = null
             )
         }
@@ -339,17 +360,101 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 isStudioOpen = open,
                 isDrawerOpen = if (open) false else it.isDrawerOpen,
+                isDesktopEditMode = if (open) false else it.isDesktopEditMode,
+                desktopMenuPageIndex = null,
                 editingItemId = null
             )
         }
     }
 
     fun openWidgetPicker(open: Boolean) {
-        _uiState.update { it.copy(isWidgetPickerOpen = open, editingItemId = null) }
+        _uiState.update {
+            it.copy(
+                isWidgetPickerOpen = open,
+                desktopMenuPageIndex = null,
+                editingItemId = null
+            )
+        }
     }
 
     fun openWeatherEditor(open: Boolean) {
         _uiState.update { it.copy(isWeatherEditorOpen = open) }
+    }
+
+    fun setDesktopEditMode(enabled: Boolean) {
+        _uiState.update {
+            it.copy(
+                isDesktopEditMode = enabled,
+                desktopMenuPageIndex = null,
+                editingItemId = if (!enabled) null else it.editingItemId
+            )
+        }
+    }
+
+    fun openDesktopMenu(pageIndex: Int?) {
+        _uiState.update {
+            it.copy(
+                desktopMenuPageIndex = pageIndex,
+                editingItemId = if (pageIndex != null) null else it.editingItemId
+            )
+        }
+    }
+
+    fun openAppPickerForPage(pageIndex: Int?) {
+        _uiState.update {
+            it.copy(
+                appPickerTargetPageIndex = pageIndex,
+                desktopMenuPageIndex = null
+            )
+        }
+    }
+
+    fun openCreateFolder(
+        pageIndex: Int,
+        initialPackages: List<String> = emptyList(),
+        sourceAppItemId: String? = null
+    ) {
+        _uiState.update {
+            it.copy(
+                folderEditorTarget = FolderEditorRequest(
+                    pageIndex = pageIndex,
+                    folderId = null,
+                    initialName = "Carpeta",
+                    initialPackages = initialPackages,
+                    sourceAppItemId = sourceAppItemId
+                ),
+                desktopMenuPageIndex = null,
+                activeFolderId = null
+            )
+        }
+    }
+
+    fun openEditFolder(pageIndex: Int, folderId: String) {
+        val folder = _uiState.value.config.desktopPages.getOrNull(pageIndex)?.items?.find { it.id == folderId }
+            ?: return
+        _uiState.update {
+            it.copy(
+                folderEditorTarget = FolderEditorRequest(
+                    pageIndex = pageIndex,
+                    folderId = folder.id,
+                    initialName = folder.label.ifBlank { "Carpeta" },
+                    initialPackages = folder.folderPackages
+                ),
+                activeFolderId = null
+            )
+        }
+    }
+
+    fun closeFolderEditor() {
+        _uiState.update { it.copy(folderEditorTarget = null) }
+    }
+
+    fun openStackEditor(pageIndex: Int, itemId: String) {
+        _uiState.update { it.copy(stackEditorTarget = pageIndex to itemId) }
+    }
+
+    fun closeStackEditor() {
+        _uiState.update { it.copy(stackEditorTarget = null) }
     }
 
     fun openFolder(folderId: String?) {
@@ -357,7 +462,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setEditingItem(itemId: String?) {
-        _uiState.update { it.copy(editingItemId = itemId) }
+        _uiState.update {
+            it.copy(
+                editingItemId = itemId,
+                isDesktopEditMode = if (itemId != null) true else it.isDesktopEditMode
+            )
+        }
     }
 
     fun setEditingIconPackage(packageName: String?) {
@@ -413,8 +523,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val restored = preferencesStore.restorePreThemeBackup()
             if (restored != null) {
+                hasUserMutatedConfig = true
                 iconPipeline.clearCache()
-                _uiState.update { it.copy(snackbarMessage = "Respaldo anterior restaurado.") }
+                val resolved = resolveThemePalette(restored.activeThemeId, restored.customTheme)
+                _uiState.update {
+                    it.copy(
+                        config = restored,
+                        palette = resolved,
+                        lastAiBlueprint = restored.aiThemeHistory.firstOrNull(),
+                        snackbarMessage = "Tema anterior restaurado."
+                    )
+                }
             }
         }
     }
@@ -437,7 +556,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setTypographyMode(mode: TypographyMode) {
-        persistConfig(_uiState.value.config.copy(typographyMode = mode))
+        val cfg = _uiState.value.config
+        persistConfig(
+            cfg.copy(
+                typographyMode = mode,
+                customTheme = cfg.customTheme.copy(fontFamilyOverride = null)
+            )
+        )
     }
 
     fun setStatusBarMode(mode: StatusBarContrastMode) {
@@ -453,6 +578,120 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             curvedEdgeMarginDp = PoledShieldPolicy.safeCurvedEdgeMarginDp(poled.curvedEdgeMarginDp)
         )
         persistConfig(_uiState.value.config.copy(poledConfig = safePoled))
+    }
+
+    fun setGridDimensions(cols: Int, rows: Int) {
+        val safeCols = cols.coerceIn(4, 5)
+        val safeRows = rows.coerceIn(5, 7)
+        val cfg = _uiState.value.config
+        if (cfg.gridCols == safeCols && cfg.gridRows == safeRows) return
+        val adjustedPages = cfg.desktopPages.map { page ->
+            page.copy(items = KlotskiLayoutEngine.clampItemsToGrid(page.items, safeCols, safeRows))
+        }
+        persistConfig(cfg.copy(gridCols = safeCols, gridRows = safeRows, desktopPages = adjustedPages))
+    }
+
+    fun setGridCols(cols: Int) {
+        setGridDimensions(cols, _uiState.value.config.gridRows)
+    }
+
+    fun setGridRows(rows: Int) {
+        setGridDimensions(_uiState.value.config.gridCols, rows)
+    }
+
+    fun setShowSearchBar(show: Boolean) {
+        val cfg = _uiState.value.config
+        persistConfig(cfg.copy(dockConfig = cfg.dockConfig.copy(showSearchBar = show)))
+    }
+
+    fun setShowSwipeIndicators(show: Boolean) {
+        val cfg = _uiState.value.config
+        persistConfig(cfg.copy(dockConfig = cfg.dockConfig.copy(showSwipeIndicators = show)))
+    }
+
+    fun addDesktopPage(navigateToNew: Boolean = false) {
+        val cfg = _uiState.value.config
+        if (cfg.desktopPages.size >= 8) {
+            _uiState.update { it.copy(snackbarMessage = "Máximo 8 pantallas de inicio.") }
+            return
+        }
+        val newPage = com.wrbycker.os.domain.model.DesktopPage(
+            id = "page_${UUID.randomUUID().toString().take(6)}"
+        )
+        val updated = cfg.desktopPages + newPage
+        persistConfig(cfg.copy(desktopPages = updated))
+        _uiState.update { state ->
+            val nextToken = (state.pageJumpRequest?.first ?: 0) + 1
+            state.copy(
+                desktopMenuPageIndex = null,
+                pageJumpRequest = if (navigateToNew) nextToken to updated.lastIndex else state.pageJumpRequest,
+                snackbarMessage = "Página ${updated.size} añadida."
+            )
+        }
+    }
+
+    fun removeLastDesktopPage() {
+        val cfg = _uiState.value.config
+        if (cfg.desktopPages.size <= 1) return
+        confirmRemoveDesktopPage(cfg.desktopPages.lastIndex)
+    }
+
+    fun requestRemoveDesktopPage(pageIndex: Int) {
+        val cfg = _uiState.value.config
+        if (cfg.desktopPages.size <= 1) {
+            _uiState.update {
+                it.copy(
+                    desktopMenuPageIndex = null,
+                    snackbarMessage = "Debe existir al menos 1 pantalla de inicio."
+                )
+            }
+            return
+        }
+        val safeIdx = pageIndex.coerceIn(0, cfg.desktopPages.lastIndex)
+        val page = cfg.desktopPages[safeIdx]
+        if (page.items.isNotEmpty()) {
+            _uiState.update {
+                it.copy(
+                    desktopMenuPageIndex = null,
+                    pendingDeletePageIndex = safeIdx
+                )
+            }
+        } else {
+            confirmRemoveDesktopPage(safeIdx)
+        }
+    }
+
+    fun confirmRemoveDesktopPage(pageIndex: Int) {
+        val cfg = _uiState.value.config
+        if (cfg.desktopPages.size <= 1) {
+            _uiState.update { it.copy(pendingDeletePageIndex = null, desktopMenuPageIndex = null) }
+            return
+        }
+        val safeIdx = pageIndex.coerceIn(0, cfg.desktopPages.lastIndex)
+        val removedPage = cfg.desktopPages[safeIdx]
+        removedPage.items.forEach { item ->
+            if (item.kind == DesktopItemKind.ANDROID_WIDGET && item.androidWidgetId >= 0) {
+                appWidgetBridge.deleteWidgetId(item.androidWidgetId)
+            }
+        }
+        val updated = cfg.desktopPages.filterIndexed { idx, _ -> idx != safeIdx }
+        persistConfig(cfg.copy(desktopPages = updated))
+        val targetIdx = safeIdx.coerceAtMost(updated.lastIndex)
+        _uiState.update { state ->
+            val nextToken = (state.pageJumpRequest?.first ?: 0) + 1
+            state.copy(
+                pendingDeletePageIndex = null,
+                desktopMenuPageIndex = null,
+                editingItemId = null,
+                activeFolderId = null,
+                pageJumpRequest = nextToken to targetIdx,
+                snackbarMessage = "Página eliminada (${updated.size} restantes)."
+            )
+        }
+    }
+
+    fun dismissDeletePageConfirmation() {
+        _uiState.update { it.copy(pendingDeletePageIndex = null) }
     }
 
     fun setDockStyle(style: DockStyle) {
@@ -492,6 +731,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(editingIconPackage = null, snackbarMessage = "Ícono actualizado.") }
     }
 
+    fun saveCustomIconPhotoFromUri(packageName: String, sourceUri: Uri) {
+        viewModelScope.launch {
+            val persistedPath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val app = getApplication<Application>()
+                    val rawBmp = app.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    } ?: return@runCatching sourceUri.toString()
+                    val scaled = Bitmap.createScaledBitmap(rawBmp, 192, 192, true)
+                    val dir = File(app.filesDir, "custom_icons").apply { mkdirs() }
+                    val safeName = packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    val outFile = File(dir, "$safeName.png")
+                    FileOutputStream(outFile).use { fos ->
+                        scaled.compress(Bitmap.CompressFormat.PNG, 95, fos)
+                    }
+                    Uri.fromFile(outFile).toString()
+                }.getOrDefault(sourceUri.toString())
+            }
+            val existing = _uiState.value.config.iconStyle.overrides[packageName] ?: IconOverride(packageName)
+            saveIconOverride(existing.copy(customPhotoUri = persistedPath))
+        }
+    }
+
     fun clearIconOverride(packageName: String) {
         updateIconStyle { style ->
             style.copy(overrides = style.overrides - packageName)
@@ -500,22 +762,73 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resizeDesktopItem(pageIndex: Int, itemId: String, edge: ResizeEdge, delta: Int) {
-        val pages = _uiState.value.config.desktopPages.toMutableList()
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
         val page = pages.getOrNull(pageIndex) ?: return
-        val updatedItems = KlotskiLayoutEngine.resizeItem(page.items, itemId, edge, delta)
+        val updatedItems = KlotskiLayoutEngine.resizeItem(
+            items = page.items,
+            itemId = itemId,
+            edge = edge,
+            cellDelta = delta,
+            gridCols = cfg.gridCols,
+            gridRows = cfg.gridRows
+        )
         if (updatedItems != page.items) {
             pages[pageIndex] = page.copy(items = updatedItems)
-            persistConfig(_uiState.value.config.copy(desktopPages = pages))
+            persistConfig(cfg.copy(desktopPages = pages))
         }
     }
 
     fun moveDesktopItem(pageIndex: Int, itemId: String, col: Int, row: Int) {
-        val pages = _uiState.value.config.desktopPages.toMutableList()
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
         val page = pages.getOrNull(pageIndex) ?: return
-        val updatedItems = KlotskiLayoutEngine.moveItem(page.items, itemId, col, row)
+        val updatedItems = KlotskiLayoutEngine.moveItem(
+            items = page.items,
+            itemId = itemId,
+            targetCol = col,
+            targetRow = row,
+            gridCols = cfg.gridCols,
+            gridRows = cfg.gridRows
+        )
         if (updatedItems != page.items) {
             pages[pageIndex] = page.copy(items = updatedItems)
-            persistConfig(_uiState.value.config.copy(desktopPages = pages))
+            persistConfig(cfg.copy(desktopPages = pages))
+        }
+    }
+
+    fun moveDesktopItemToPage(fromPageIndex: Int, itemId: String, targetPageIndex: Int) {
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
+        if (fromPageIndex !in pages.indices || targetPageIndex !in pages.indices || fromPageIndex == targetPageIndex) {
+            return
+        }
+        val sourcePage = pages[fromPageIndex]
+        val item = sourcePage.items.find { it.id == itemId } ?: return
+        val targetPage = pages[targetPageIndex]
+        val fitCols = item.rect.colSpan.coerceIn(1, cfg.gridCols)
+        val fitRows = item.rect.rowSpan.coerceIn(1, cfg.gridRows)
+        val spot = KlotskiLayoutEngine.findFirstAvailableSpot(
+            targetPage.items, fitCols, fitRows, cfg.gridCols, cfg.gridRows
+        ) ?: KlotskiLayoutEngine.findFirstAvailableSpot(
+            targetPage.items, 1, 1, cfg.gridCols, cfg.gridRows
+        )
+        if (spot == null) {
+            _uiState.update {
+                it.copy(snackbarMessage = "La página ${targetPageIndex + 1} no tiene espacio libre.")
+            }
+            return
+        }
+        val movedItem = item.copy(rect = spot)
+        pages[fromPageIndex] = sourcePage.copy(items = sourcePage.items.filterNot { it.id == itemId })
+        pages[targetPageIndex] = targetPage.copy(items = targetPage.items + movedItem)
+        persistConfig(cfg.copy(desktopPages = pages))
+        _uiState.update { state ->
+            val nextToken = (state.pageJumpRequest?.first ?: 0) + 1
+            state.copy(
+                pageJumpRequest = nextToken to targetPageIndex,
+                snackbarMessage = "Movido a página ${targetPageIndex + 1}."
+            )
         }
     }
 
@@ -528,17 +841,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         pages[pageIndex] = page.copy(items = page.items.filterNot { it.id == itemId })
         persistConfig(_uiState.value.config.copy(desktopPages = pages))
-        _uiState.update { it.copy(editingItemId = null) }
+        _uiState.update {
+            it.copy(
+                editingItemId = null,
+                stackEditorTarget = null,
+                activeFolderId = if (it.activeFolderId == itemId) null else it.activeFolderId
+            )
+        }
     }
 
     fun addAppToDesktop(app: InstalledAppInfo, preferredPageIndex: Int = 0) {
-        val pages = _uiState.value.config.desktopPages.toMutableList()
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
         val targetIdx = preferredPageIndex.coerceIn(0, pages.lastIndex)
-        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(pages[targetIdx].items, 1, 1)
+        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(
+            pages[targetIdx].items, 1, 1, cfg.gridCols, cfg.gridRows
+        )
         var pageToUse = targetIdx
         if (spot == null) {
             for (i in pages.indices) {
-                val found = KlotskiLayoutEngine.findFirstAvailableSpot(pages[i].items, 1, 1)
+                val found = KlotskiLayoutEngine.findFirstAvailableSpot(
+                    pages[i].items, 1, 1, cfg.gridCols, cfg.gridRows
+                )
                 if (found != null) {
                     spot = found
                     pageToUse = i
@@ -560,20 +884,123 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             label = app.label
         )
         pages[pageToUse] = pages[pageToUse].copy(items = pages[pageToUse].items + newItem)
-        persistConfig(_uiState.value.config.copy(desktopPages = pages))
-        _uiState.update { it.copy(isDrawerOpen = false, snackbarMessage = "${app.label} añadida al escritorio.") }
+        persistConfig(cfg.copy(desktopPages = pages))
+        _uiState.update {
+            it.copy(
+                isDrawerOpen = false,
+                appPickerTargetPageIndex = null,
+                snackbarMessage = "${app.label} añadida al escritorio."
+            )
+        }
+    }
+
+    fun createOrUpdateFolder(
+        request: FolderEditorRequest,
+        name: String,
+        packageNames: List<String>
+    ) {
+        val cleanName = name.trim().ifBlank { "Carpeta" }
+        val cleanPackages = packageNames.distinct()
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
+        val targetIdx = request.pageIndex.coerceIn(0, pages.lastIndex)
+
+        if (request.folderId != null) {
+            val page = pages[targetIdx]
+            val nextItems = page.items.map { item ->
+                if (item.id == request.folderId) {
+                    item.copy(label = cleanName, folderPackages = cleanPackages)
+                } else item
+            }
+            pages[targetIdx] = page.copy(items = nextItems)
+            persistConfig(cfg.copy(desktopPages = pages))
+            _uiState.update {
+                it.copy(
+                    folderEditorTarget = null,
+                    snackbarMessage = "Carpeta \"$cleanName\" actualizada."
+                )
+            }
+            return
+        }
+
+        // Convert an existing app tile into a folder in place if sourceAppItemId was provided
+        val sourceApp = request.sourceAppItemId?.let { srcId ->
+            pages[targetIdx].items.find { it.id == srcId }
+        }
+        if (sourceApp != null) {
+            val converted = DesktopItemRecord(
+                id = "folder_${UUID.randomUUID().toString().take(8)}",
+                kind = DesktopItemKind.FOLDER,
+                rect = sourceApp.rect,
+                label = cleanName,
+                folderPackages = cleanPackages
+            )
+            pages[targetIdx] = pages[targetIdx].copy(
+                items = pages[targetIdx].items.map { if (it.id == sourceApp.id) converted else it }
+            )
+            persistConfig(cfg.copy(desktopPages = pages))
+            _uiState.update {
+                it.copy(
+                    folderEditorTarget = null,
+                    editingItemId = null,
+                    snackbarMessage = "Carpeta \"$cleanName\" creada."
+                )
+            }
+            return
+        }
+
+        // Create a brand new folder on target page (or first page with room)
+        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(
+            pages[targetIdx].items, 1, 1, cfg.gridCols, cfg.gridRows
+        )
+        var pageToUse = targetIdx
+        if (spot == null) {
+            for (i in pages.indices) {
+                val found = KlotskiLayoutEngine.findFirstAvailableSpot(
+                    pages[i].items, 1, 1, cfg.gridCols, cfg.gridRows
+                )
+                if (found != null) {
+                    spot = found
+                    pageToUse = i
+                    break
+                }
+            }
+        }
+        if (spot == null) {
+            pages += com.wrbycker.os.domain.model.DesktopPage(id = "page_${pages.size + 1}")
+            pageToUse = pages.lastIndex
+            spot = GridRect(0, 0, 1, 1)
+        }
+        val folderItem = DesktopItemRecord(
+            id = "folder_${UUID.randomUUID().toString().take(8)}",
+            kind = DesktopItemKind.FOLDER,
+            rect = spot,
+            label = cleanName,
+            folderPackages = cleanPackages
+        )
+        pages[pageToUse] = pages[pageToUse].copy(items = pages[pageToUse].items + folderItem)
+        persistConfig(cfg.copy(desktopPages = pages))
+        _uiState.update {
+            it.copy(
+                folderEditorTarget = null,
+                snackbarMessage = "Carpeta \"$cleanName\" creada."
+            )
+        }
     }
 
     fun addNativeWidget(type: NativeWidgetType, pageIndex: Int = 0) {
-        val pages = _uiState.value.config.desktopPages.toMutableList()
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
         val idx = pageIndex.coerceIn(0, pages.lastIndex)
-        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, type.defaultCols, type.defaultRows)
-            ?: KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 2, 1)
+        val fitCols = type.defaultCols.coerceAtMost(cfg.gridCols)
+        val fitRows = type.defaultRows.coerceAtMost(cfg.gridRows)
+        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, fitCols, fitRows, cfg.gridCols, cfg.gridRows)
+            ?: KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 2, 1, cfg.gridCols, cfg.gridRows)
         var targetPage = idx
         if (spot == null) {
             pages += com.wrbycker.os.domain.model.DesktopPage(id = "page_${pages.size + 1}")
             targetPage = pages.lastIndex
-            spot = GridRect(0, 0, type.defaultCols, type.defaultRows)
+            spot = GridRect(0, 0, fitCols, fitRows)
         }
         val item = DesktopItemRecord(
             id = "w_${UUID.randomUUID().toString().take(8)}",
@@ -583,20 +1010,119 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             widgetType = type
         )
         pages[targetPage] = pages[targetPage].copy(items = pages[targetPage].items + item)
-        persistConfig(_uiState.value.config.copy(desktopPages = pages))
+        persistConfig(cfg.copy(desktopPages = pages))
         _uiState.update { it.copy(isWidgetPickerOpen = false, snackbarMessage = "Widget ${type.label} añadido.") }
     }
 
-    fun addAndroidWidget(appWidgetId: Int, label: String, pageIndex: Int = 0) {
-        val pages = _uiState.value.config.desktopPages.toMutableList()
+    fun addWidgetStack(widgets: List<NativeWidgetType>, pageIndex: Int = 0) {
+        val unique = widgets.distinct()
+        if (unique.size < 2) {
+            unique.firstOrNull()?.let { addNativeWidget(it, pageIndex) }
+            return
+        }
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
         val idx = pageIndex.coerceIn(0, pages.lastIndex)
-        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 4, 2)
-            ?: KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 2, 2)
+        val desiredCols = unique.maxOf { it.defaultCols }.coerceIn(2, cfg.gridCols)
+        val desiredRows = unique.maxOf { it.defaultRows }.coerceIn(1, 2).coerceAtMost(cfg.gridRows)
+        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, desiredCols, desiredRows, cfg.gridCols, cfg.gridRows)
+            ?: KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 2, 2, cfg.gridCols, cfg.gridRows)
+            ?: KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 2, 1, cfg.gridCols, cfg.gridRows)
         var targetPage = idx
         if (spot == null) {
             pages += com.wrbycker.os.domain.model.DesktopPage(id = "page_${pages.size + 1}")
             targetPage = pages.lastIndex
-            spot = GridRect(0, 0, 4, 2)
+            spot = GridRect(0, 0, desiredCols, desiredRows)
+        }
+        val item = DesktopItemRecord(
+            id = "ws_${UUID.randomUUID().toString().take(8)}",
+            kind = DesktopItemKind.WIDGET_STACK,
+            rect = spot,
+            label = "Stack (${unique.size})",
+            stackWidgets = unique,
+            stackActiveIndex = 0
+        )
+        pages[targetPage] = pages[targetPage].copy(items = pages[targetPage].items + item)
+        persistConfig(cfg.copy(desktopPages = pages))
+        _uiState.update {
+            it.copy(
+                isWidgetPickerOpen = false,
+                snackbarMessage = "Stack de ${unique.size} widgets añadido."
+            )
+        }
+    }
+
+    fun addWidgetToStack(pageIndex: Int, itemId: String, widgetType: NativeWidgetType) {
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
+        val page = pages.getOrNull(pageIndex) ?: return
+        val updatedItems = page.items.map { item ->
+            if (item.id != itemId) return@map item
+            val existingList = when (item.kind) {
+                DesktopItemKind.WIDGET_STACK -> item.stackWidgets
+                DesktopItemKind.NATIVE_WIDGET -> listOfNotNull(item.widgetType)
+                else -> return@map item
+            }
+            if (widgetType in existingList) return@map item
+            val nextList = existingList + widgetType
+            item.copy(
+                kind = DesktopItemKind.WIDGET_STACK,
+                widgetType = null,
+                stackWidgets = nextList,
+                stackActiveIndex = nextList.lastIndex,
+                label = "Stack (${nextList.size})"
+            )
+        }
+        if (updatedItems != page.items) {
+            pages[pageIndex] = page.copy(items = updatedItems)
+            persistConfig(cfg.copy(desktopPages = pages))
+            _uiState.update { it.copy(snackbarMessage = "${widgetType.label} apilado en el bloque.") }
+        }
+    }
+
+    fun removeWidgetFromStack(pageIndex: Int, itemId: String, stackIndex: Int) {
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
+        val page = pages.getOrNull(pageIndex) ?: return
+        val updatedItems = page.items.map { item ->
+            if (item.id != itemId || item.kind != DesktopItemKind.WIDGET_STACK) return@map item
+            if (stackIndex !in item.stackWidgets.indices || item.stackWidgets.size <= 1) return@map item
+            val nextList = item.stackWidgets.filterIndexed { idx, _ -> idx != stackIndex }
+            if (nextList.size == 1) {
+                val solo = nextList.first()
+                item.copy(
+                    kind = DesktopItemKind.NATIVE_WIDGET,
+                    widgetType = solo,
+                    stackWidgets = emptyList(),
+                    stackActiveIndex = 0,
+                    label = solo.label
+                )
+            } else {
+                item.copy(
+                    stackWidgets = nextList,
+                    stackActiveIndex = item.stackActiveIndex.coerceIn(0, nextList.lastIndex),
+                    label = "Stack (${nextList.size})"
+                )
+            }
+        }
+        if (updatedItems != page.items) {
+            pages[pageIndex] = page.copy(items = updatedItems)
+            persistConfig(cfg.copy(desktopPages = pages))
+        }
+    }
+
+    fun addAndroidWidget(appWidgetId: Int, label: String, pageIndex: Int = 0) {
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
+        val idx = pageIndex.coerceIn(0, pages.lastIndex)
+        val fitCols = 4.coerceAtMost(cfg.gridCols)
+        var spot = KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, fitCols, 2, cfg.gridCols, cfg.gridRows)
+            ?: KlotskiLayoutEngine.findFirstAvailableSpot(pages[idx].items, 2, 2, cfg.gridCols, cfg.gridRows)
+        var targetPage = idx
+        if (spot == null) {
+            pages += com.wrbycker.os.domain.model.DesktopPage(id = "page_${pages.size + 1}")
+            targetPage = pages.lastIndex
+            spot = GridRect(0, 0, fitCols, 2)
         }
         val item = DesktopItemRecord(
             id = "aw_${UUID.randomUUID().toString().take(8)}",
@@ -607,7 +1133,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             androidWidgetLabel = label
         )
         pages[targetPage] = pages[targetPage].copy(items = pages[targetPage].items + item)
-        persistConfig(_uiState.value.config.copy(desktopPages = pages))
+        persistConfig(cfg.copy(desktopPages = pages))
         _uiState.update { it.copy(isWidgetPickerOpen = false, snackbarMessage = "Widget Android añadido.") }
     }
 
@@ -639,18 +1165,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun dispatchMediaKey(keyCode: Int) {
-        val handledBySession = when (keyCode) {
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> mediaBridge.playPause()
-            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaBridge.skipNext()
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaBridge.skipPrevious()
+        val ctx = getApplication<Application>()
+        val handled = when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> mediaBridge.playPause(ctx)
+            KeyEvent.KEYCODE_MEDIA_NEXT -> mediaBridge.skipNext(ctx)
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> mediaBridge.skipPrevious(ctx)
             else -> false
         }
-        if (!handledBySession) {
+        if (!handled) {
             telemetryEngine.dispatchMediaControl(keyCode)
         }
         viewModelScope.launch {
             delay(250L)
-            mediaBridge.refreshAccessState(getApplication())
+            mediaBridge.refreshPlaybackState(ctx)
             _uiState.update {
                 it.copy(isMusicActive = it.activeMedia.isPlaying || telemetryEngine.isMusicPlaying())
             }
@@ -716,10 +1243,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setAiModelId(modelId: String) {
-        val trimmed = modelId.trim()
-        if (trimmed.isBlank()) return
         val cfg = _uiState.value.config
-        persistConfig(cfg.copy(aiConfig = cfg.aiConfig.copy(modelId = trimmed)))
+        val normalized = when (cfg.aiConfig.provider) {
+            AiProvider.GEMINI -> AiArtDirectorClient.normalizeGeminiModelId(modelId)
+            AiProvider.OPENROUTER -> AiArtDirectorClient.normalizeOpenRouterModelId(modelId)
+        }
+        persistConfig(cfg.copy(aiConfig = cfg.aiConfig.copy(modelId = normalized)))
     }
 
     fun saveApiKey(rawKey: String) {
@@ -792,13 +1321,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val base64Img = referenceImageUri?.let { encodeImageToBase64(it) }
             val res = aiClient.generateTotalTheme(aiCfg.provider, aiCfg.modelId, key, brief, base64Img)
             res.fold(
-                onSuccess = { bundle ->
-                    applyAiThemeBundle(bundle, referenceImageUri?.toString())
+                onSuccess = { blueprint ->
+                    applyAiThemeBlueprint(blueprint, referenceImageUri?.toString(), recordInHistory = true)
                     _uiState.update {
                         it.copy(
                             isAiBusy = false,
-                            lastAiBundle = bundle,
-                            aiStatusMessage = "Tema '${bundle.themeName}' generado y auditado."
+                            lastAiBlueprint = blueprint,
+                            aiStatusMessage = "Tema '${blueprint.themeName}' aplicado y guardado en historial."
                         )
                     }
                 },
@@ -819,13 +1348,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(isAiBusy = true, aiStatusMessage = "Analizando paleta local con Palette...") }
             val res = offlinePalette.clonePaletteFromImageUri(uri)
             res.fold(
-                onSuccess = { bundle ->
-                    applyAiThemeBundle(bundle, uri.toString())
+                onSuccess = { blueprint ->
+                    applyAiThemeBlueprint(blueprint, uri.toString(), recordInHistory = true)
                     _uiState.update {
                         it.copy(
                             isAiBusy = false,
-                            lastAiBundle = bundle,
-                            aiStatusMessage = "Paleta clonada en modo sin API y auditada."
+                            lastAiBlueprint = blueprint,
+                            aiStatusMessage = "Paleta clonada localmente y auditada."
                         )
                     }
                 },
@@ -841,30 +1370,93 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun applyAiThemeBundle(bundle: AiThemeBundle, wallpaperUri: String?) {
+    fun applyHistoryBlueprint(blueprint: AiThemeBlueprint) {
+        viewModelScope.launch {
+            applyAiThemeBlueprint(blueprint, wallpaperUri = null, recordInHistory = false)
+            _uiState.update {
+                it.copy(
+                    lastAiBlueprint = blueprint,
+                    snackbarMessage = "Tema '${blueprint.themeName}' aplicado desde historial."
+                )
+            }
+        }
+    }
+
+    internal suspend fun applyAiThemeBlueprint(
+        blueprint: AiThemeBlueprint,
+        wallpaperUri: String?,
+        recordInHistory: Boolean = true
+    ) {
         val current = _uiState.value.config
         preferencesStore.savePreThemeBackup(current)
-        val rawSpec = CustomThemeSpec(
-            backgroundHex = bundle.backgroundHex,
-            surfaceHex = bundle.surfaceHex,
-            accentHex = bundle.accentHex,
-            secondaryAccentHex = bundle.secondaryAccentHex,
-            customWallpaperUri = wallpaperUri,
-            useSystemWallpaper = false
-        )
-        val resolved = resolveThemePalette(bundle.basePreset, rawSpec)
-        val (audit, polishedSpec) = ContrastAuditor.auditAndPolish(resolved, rawSpec)
-        val updated = current.copy(
-            activeThemeId = bundle.basePreset,
-            customTheme = polishedSpec,
-            iconStyle = current.iconStyle.copy(
-                shape = bundle.iconShape,
-                monochromeMode = bundle.monochromeIcons
-            )
+        val (updated, audit) = buildAppliedBlueprintState(
+            current = current,
+            blueprint = blueprint,
+            wallpaperUri = wallpaperUri,
+            recordInHistory = recordInHistory
         )
         iconPipeline.clearCache()
         persistConfig(updated)
-        _uiState.update { it.copy(lastAuditReport = audit) }
+        _uiState.update { it.copy(lastAiBlueprint = blueprint, lastAuditReport = audit) }
+    }
+
+    companion object {
+        fun buildAppliedBlueprintState(
+            current: LauncherConfig,
+            blueprint: AiThemeBlueprint,
+            wallpaperUri: String? = null,
+            recordInHistory: Boolean = true
+        ): Pair<LauncherConfig, ContrastAuditReport> {
+            val rawSpec = CustomThemeSpec(
+                backgroundHex = blueprint.backgroundHex,
+                surfaceHex = blueprint.surfaceHex,
+                accentHex = blueprint.accentHex,
+                secondaryAccentHex = blueprint.secondaryAccentHex,
+                fontFamilyOverride = blueprint.fontFamily,
+                backdropPatternOverride = blueprint.backdropPattern,
+                cardCornerRadiusDp = blueprint.cardCornerRadiusDp.coerceIn(0, 28),
+                cardBorderWidthDp = blueprint.cardBorderWidthDp.coerceIn(0.5f, 3f),
+                customWallpaperUri = wallpaperUri,
+                useSystemWallpaper = false
+            )
+            val resolved = resolveThemePalette(blueprint.basePreset, rawSpec)
+            val (audit, polishedSpec) = ContrastAuditor.auditAndPolish(resolved, rawSpec)
+            val mappedTypography = when (blueprint.fontFamily) {
+                AiFontChoice.SILKSCREEN -> TypographyMode.DOT_MATRIX
+                AiFontChoice.JETBRAINS_MONO -> TypographyMode.MONO_TECH
+                AiFontChoice.SPACE_GROTESK, AiFontChoice.PLUS_JAKARTA -> TypographyMode.GEOMETRIC
+            }
+            val nextIconStyle = when (blueprint.iconStyleMode) {
+                AiIconStyleMode.COLOR -> current.iconStyle.copy(
+                    shape = blueprint.iconShape,
+                    monochromeMode = false,
+                    outlineWhiteMode = false
+                )
+                AiIconStyleMode.MONOCHROME -> current.iconStyle.copy(
+                    shape = blueprint.iconShape,
+                    monochromeMode = true,
+                    outlineWhiteMode = false
+                )
+                AiIconStyleMode.OUTLINE -> current.iconStyle.copy(
+                    shape = blueprint.iconShape,
+                    monochromeMode = false,
+                    outlineWhiteMode = true
+                )
+            }
+            val nextHistory = if (recordInHistory) {
+                (listOf(blueprint) + current.aiThemeHistory.filterNot { it.id == blueprint.id }).take(5)
+            } else {
+                current.aiThemeHistory
+            }
+            val updated = current.copy(
+                activeThemeId = blueprint.basePreset,
+                typographyMode = mappedTypography,
+                customTheme = polishedSpec,
+                iconStyle = nextIconStyle,
+                aiThemeHistory = nextHistory
+            )
+            return updated to audit
+        }
     }
 
     fun runVisualAuditAndPolish() {

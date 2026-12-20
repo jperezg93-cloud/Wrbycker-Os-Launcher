@@ -17,6 +17,26 @@ enum class TypographyMode(val label: String) {
     DOT_MATRIX("Dot-Matrix")
 }
 
+enum class AiFontChoice(val label: String) {
+    SPACE_GROTESK("Space Grotesk"),
+    PLUS_JAKARTA("Plus Jakarta"),
+    JETBRAINS_MONO("JetBrains Mono"),
+    SILKSCREEN("Silkscreen Pixel")
+}
+
+enum class CustomBackdropPattern(val label: String) {
+    SOLID_POLED("pOLED Sólido"),
+    MICRO_DOT("Micro-Dot"),
+    PIXEL_GRID("Pixel Grid"),
+    SUBTLE_GRADIENT("Gradiente sutil")
+}
+
+enum class AiIconStyleMode(val label: String) {
+    COLOR("Color"),
+    MONOCHROME("Monocromo"),
+    OUTLINE("Contorno")
+}
+
 enum class StatusBarContrastMode(val label: String) {
     AUTO("Automático"),
     LIGHT_ICONS("Blancos"),
@@ -26,6 +46,7 @@ enum class StatusBarContrastMode(val label: String) {
 enum class IconShapeType(val label: String) {
     SQUIRCLE("Squircle"),
     CIRCLE("Círculo"),
+    ROUNDED_SQUARE("Cuadrado redondeado"),
     HEXAGON("Hexágono"),
     PILL("Píldora")
 }
@@ -49,11 +70,13 @@ enum class AiProvider(val label: String, val defaultModel: String) {
 
 enum class NativeWidgetType(val label: String, val defaultCols: Int, val defaultRows: Int) {
     AT_A_GLANCE("At a Glance", 5, 1),
-    NEURAL_CORE("Neural Core", 3, 2),
-    MUSIC_EXPRESSIVE("Música Expressive", 5, 1),
     CLOCK_MATRIX("Reloj Matrix", 2, 2),
-    CHECKLIST_NOTES("Notas Rápidas", 3, 2),
-    QUICK_CONTROLS("Controles Rápidos", 2, 1)
+    WEATHER_CARD("Clima", 2, 2),
+    CHECKLIST_NOTES("Notas / Checklist", 3, 2),
+    NEURAL_CORE("Enfoque (Deep Focus)", 3, 2),
+    TELEMETRY_HUD("Telemetría", 3, 2),
+    QUICK_CONTROLS("Linterna y Controles", 2, 1),
+    MUSIC_EXPRESSIVE("Música Expressive", 5, 1)
 }
 
 enum class DesktopItemKind {
@@ -109,7 +132,9 @@ data class DockSlot(
 data class DockConfig(
     val slotCount: Int = 5,
     val style: DockStyle = DockStyle.CRYSTAL,
-    val slots: List<DockSlot> = emptyList()
+    val slots: List<DockSlot> = emptyList(),
+    val showSearchBar: Boolean = true,
+    val showSwipeIndicators: Boolean = true
 )
 
 @JsonClass(generateAdapter = true)
@@ -127,6 +152,7 @@ data class IconStyleConfig(
     val monochromeMode: Boolean = false,
     val outlineWhiteMode: Boolean = false,
     val iconScale: Float = 1f,
+    val showLabels: Boolean = true,
     val iconPackPackage: String? = null,
     val overrides: Map<String, IconOverride> = emptyMap()
 )
@@ -146,7 +172,11 @@ data class CustomThemeSpec(
     val textPrimaryHex: String? = null,
     val customWallpaperUri: String? = null,
     val useSystemWallpaper: Boolean = false,
-    val solidCards: Boolean? = null
+    val solidCards: Boolean? = null,
+    val fontFamilyOverride: AiFontChoice? = null,
+    val backdropPatternOverride: CustomBackdropPattern? = null,
+    val cardCornerRadiusDp: Int? = null,
+    val cardBorderWidthDp: Float? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -183,6 +213,8 @@ data class LauncherConfig(
     val typographyMode: TypographyMode = TypographyMode.GEOMETRIC,
     val statusBarMode: StatusBarContrastMode = StatusBarContrastMode.AUTO,
     val dockConfig: DockConfig = DockConfig(),
+    val gridCols: Int = 5,
+    val gridRows: Int = 5,
     val desktopPages: List<DesktopPage> = defaultDesktopPages(),
     val iconStyle: IconStyleConfig = IconStyleConfig(),
     val pulseEnabled: Boolean = true,
@@ -197,7 +229,8 @@ data class LauncherConfig(
     ),
     val pulseQuickNote: String = "",
     val manualWeather: WeatherSnapshot = WeatherSnapshot(),
-    val frequentPackages: List<String> = emptyList()
+    val frequentPackages: List<String> = emptyList(),
+    val aiThemeHistory: List<AiThemeBlueprint> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -242,17 +275,22 @@ data class ContrastAuditReport(
     val summaryMarkdown: String
 )
 
-data class AiThemeBundle(
+@JsonClass(generateAdapter = true)
+data class AiThemeBlueprint(
+    val id: String = "theme_1",
     val themeName: String,
-    val basePreset: ThemePresetId,
+    val basePreset: ThemePresetId = ThemePresetId.WRBYCKER_AMOLED,
     val backgroundHex: String,
     val surfaceHex: String,
     val accentHex: String,
     val secondaryAccentHex: String,
-    val iconShape: IconShapeType,
-    val monochromeIcons: Boolean,
-    val suggestedWidgets: List<NativeWidgetType>,
-    val artDirectionNotes: String
+    val fontFamily: AiFontChoice = AiFontChoice.SPACE_GROTESK,
+    val backdropPattern: CustomBackdropPattern = CustomBackdropPattern.MICRO_DOT,
+    val cardCornerRadiusDp: Int = 22,
+    val cardBorderWidthDp: Float = 1f,
+    val iconStyleMode: AiIconStyleMode = AiIconStyleMode.COLOR,
+    val iconShape: IconShapeType = IconShapeType.SQUIRCLE,
+    val createdAtEpochMs: Long = 0L
 )
 
 data class SystemTelemetry(

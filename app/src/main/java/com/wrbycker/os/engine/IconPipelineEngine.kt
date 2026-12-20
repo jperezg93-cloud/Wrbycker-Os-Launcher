@@ -12,6 +12,7 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.util.LruCache
+import android.util.Xml
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.wrbycker.os.domain.model.IconOverride
@@ -19,6 +20,7 @@ import com.wrbycker.os.domain.model.IconStyleConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
@@ -77,8 +79,16 @@ class IconPipelineEngine(private val context: Context) {
         val customPhotoUri = override?.customPhotoUri
         if (!customPhotoUri.isNullOrBlank()) {
             val photoBmp = runCatching {
-                context.contentResolver.openInputStream(Uri.parse(customPhotoUri))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
+                val parsed = Uri.parse(customPhotoUri)
+                when {
+                    parsed.scheme == "file" && !parsed.path.isNullOrBlank() ->
+                        BitmapFactory.decodeFile(parsed.path)
+                    customPhotoUri.startsWith("/") ->
+                        BitmapFactory.decodeFile(customPhotoUri)
+                    else ->
+                        context.contentResolver.openInputStream(parsed)?.use { stream ->
+                            BitmapFactory.decodeStream(stream)
+                        }
                 }
             }.getOrNull()
             if (photoBmp != null) {
@@ -102,8 +112,14 @@ class IconPipelineEngine(private val context: Context) {
         return runCatching {
             val packRes = context.packageManager.getResourcesForApplication(packPackage)
             val mapping = packMapCache.getOrPut(packPackage) { parseIconPackAppFilter(packRes, packPackage) }
-            val drawableName = mapping[targetPackage] ?: return null
+            val launchComponent = runCatching {
+                context.packageManager.getLaunchIntentForPackage(targetPackage)?.component
+            }.getOrNull()
+            val fullKey = launchComponent?.let { "${it.packageName}/${it.className}" }
+            val drawableName = (fullKey?.let { mapping[it] } ?: mapping[targetPackage]) ?: return null
             val resId = packRes.getIdentifier(drawableName, "drawable", packPackage)
+                .takeIf { it != 0 }
+                ?: packRes.getIdentifier(drawableName, "mipmap", packPackage)
             if (resId != 0) packRes.getDrawable(resId, null) else null
         }.getOrNull()
     }
@@ -112,28 +128,62 @@ class IconPipelineEngine(private val context: Context) {
         resources: android.content.res.Resources,
         packPackage: String
     ): Map<String, String> {
-        val map = mutableMapOf<String, String>()
         val xmlId = resources.getIdentifier("appfilter", "xml", packPackage)
-        if (xmlId == 0) return map
-        runCatching {
-            val parser = resources.getXml(xmlId)
+        if (xmlId != 0) {
+            val parsed = runCatching { parseAppFilterXml(resources.getXml(xmlId)) }.getOrDefault(emptyMap())
+            if (parsed.isNotEmpty()) return parsed
+        }
+        val fromAssets = runCatching {
+            resources.assets.open("appfilter.xml").use { input ->
+                val parser = Xml.newPullParser()
+                parser.setInput(input, "UTF-8")
+                parseAppFilterXml(parser)
+            }
+        }.getOrDefault(emptyMap())
+        if (fromAssets.isNotEmpty()) return fromAssets
+
+        val rawId = resources.getIdentifier("appfilter", "raw", packPackage)
+        if (rawId != 0) {
+            val fromRaw = runCatching {
+                resources.openRawResource(rawId).use { input ->
+                    val parser = Xml.newPullParser()
+                    parser.setInput(input, "UTF-8")
+                    parseAppFilterXml(parser)
+                }
+            }.getOrDefault(emptyMap())
+            if (fromRaw.isNotEmpty()) return fromRaw
+        }
+        return emptyMap()
+    }
+
+    companion object {
+        fun parseAppFilterXml(parser: XmlPullParser): Map<String, String> {
+            val map = linkedMapOf<String, String>()
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG && parser.name == "item") {
                     val comp = parser.getAttributeValue(null, "component").orEmpty()
-                    val drawable = parser.getAttributeValue(null, "drawable").orEmpty()
-                    val pkg = comp.substringAfter("ComponentInfo{", "").substringBefore("/", "")
-                    if (pkg.isNotBlank() && drawable.isNotBlank()) {
-                        map[pkg] = drawable
+                    val drawable = parser.getAttributeValue(null, "drawable").orEmpty().trim()
+                    if (drawable.isNotBlank() && comp.contains("ComponentInfo{")) {
+                        val inner = comp.substringAfter("ComponentInfo{").substringBefore("}")
+                        val pkg = inner.substringBefore("/").trim()
+                        val act = inner.substringAfter("/", "").trim()
+                        if (pkg.isNotBlank()) {
+                            if (act.isNotBlank()) {
+                                val normalizedAct = if (act.startsWith(".")) "$pkg$act" else act
+                                map["$pkg/$normalizedAct"] = drawable
+                                map["$pkg/$act"] = drawable
+                            }
+                            if (!map.containsKey(pkg)) {
+                                map[pkg] = drawable
+                            }
+                        }
                     }
                 }
                 event = parser.next()
             }
+            return map
         }
-        return map
-    }
-
-    companion object {
         fun drawableToBitmap(
             drawable: Drawable,
             sizePx: Int = 144,
