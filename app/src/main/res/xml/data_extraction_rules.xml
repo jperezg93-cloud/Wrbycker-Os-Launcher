@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <!-- Only back up launcher DataStore preferences; Keystore-encrypted SharedPreferences are omitted automatically. -->
         <include domain="file" path="datastore/wrbycker_os_prefs.preferences_pb" />
-        <exclude domain="sharedpref" path="wrbycker_keystore_vault.xml" />
     </cloud-backup>
     <device-transfer>
+        <!-- Only transfer launcher DataStore preferences; Keystore-encrypted SharedPreferences are omitted automatically. -->
         <include domain="file" path="datastore/wrbycker_os_prefs.preferences_pb" />
-        <exclude domain="sharedpref" path="wrbycker_keystore_vault.xml" />
     </device-transfer>
 </data-extraction-rules>
