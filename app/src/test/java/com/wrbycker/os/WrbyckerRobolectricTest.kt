@@ -58,7 +58,8 @@ class WrbyckerRobolectricTest {
         assertEquals("wrbycker", ctx.getString(R.string.brand_name))
         assertEquals("SOFTWARE · IA · CREATIVIDAD", ctx.getString(R.string.brand_descriptor))
         assertEquals("No porque se haga igual, va a ser igual.", ctx.getString(R.string.brand_philosophy))
-        assertEquals("Created by Jael · wrbycker", ctx.getString(R.string.brand_author))
+        assertEquals("Created by Jael", ctx.getString(R.string.brand_author))
+        assertEquals("Buscar apps, cálculos o web", ctx.getString(R.string.search_placeholder))
     }
 
     @Test

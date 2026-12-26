@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -280,8 +281,8 @@ private fun AtAGlanceWidget(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -292,11 +293,15 @@ private fun AtAGlanceWidget(
                     text = dateLabel,
                     style = MaterialTheme.typography.titleMedium,
                     color = primaryInk,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
 
+                Spacer(Modifier.width(8.dp))
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -317,7 +322,7 @@ private fun AtAGlanceWidget(
                         Text(
                             text = "${weather.tempCelsius}°C",
                             style = MaterialTheme.typography.labelMedium,
-                            color = palette.onSurface
+                            color = primaryInk
                         )
                     }
 
@@ -334,7 +339,7 @@ private fun AtAGlanceWidget(
                         Text(
                             text = "${state.telemetry.batteryPercent}%",
                             style = MaterialTheme.typography.labelMedium,
-                            color = palette.onSurface
+                            color = primaryInk
                         )
                     }
                 }
@@ -362,8 +367,9 @@ private fun AtAGlanceWidget(
                     text = eventText,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = palette.onSurface.copy(alpha = 0.90f),
-                    maxLines = 1
+                    color = primaryInk.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -385,90 +391,98 @@ private fun NeuralCoreWidget(
             .fillMaxSize()
             .testTag("widget_neural_core")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isCompact = maxHeight < 148.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = if (isCompact) 10.dp else 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (deepFocusActive) palette.secondaryAccent else palette.primaryAccent)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(if (deepFocusActive) palette.secondaryAccent else palette.primaryAccent)
+                        )
+                        Text(
+                            text = "NEURAL CORE",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.onSurfaceMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
-                        text = "NEURAL CORE",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.onSurfaceMuted
+                        text = if (deepFocusActive) "ON" else "120HZ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (deepFocusActive) palette.secondaryAccent else palette.onSurfaceMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(palette.background.copy(alpha = 0.55f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
-                Text(
-                    text = if (deepFocusActive) "ON" else "120HZ",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (deepFocusActive) palette.secondaryAccent else palette.onSurfaceMuted,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(palette.background.copy(alpha = 0.55f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = if (deepFocusActive) "Enfoque Activo" else "Control Humano",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = palette.onSurface,
-                    maxLines = 1
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = if (deepFocusActive) "Interfaz limpia para trabajo profundo." else "Claridad y utilidad sin ruido.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.onSurfaceMuted,
-                    maxLines = 2
-                )
-            }
-
-            Surface(
-                onClick = onToggleDeepFocus,
-                shape = RoundedCornerShape(16.dp),
-                color = if (deepFocusActive) palette.secondaryAccent else palette.primaryAccent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("deep_focus_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Bolt,
-                        contentDescription = "Deep Focus",
-                        tint = if (deepFocusActive) palette.background else palette.onAccent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (deepFocusActive) "SALIR FOCUS" else "DEEP FOCUS",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (deepFocusActive) palette.background else palette.onAccent,
-                        maxLines = 1
+                        text = if (deepFocusActive) "Enfoque Activo" else "Control Humano",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (!isCompact) {
+                        Text(
+                            text = if (deepFocusActive) "Interfaz limpia para trabajo profundo." else "Claridad y utilidad sin ruido.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.onSurfaceMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onToggleDeepFocus,
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (deepFocusActive) palette.secondaryAccent else palette.primaryAccent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("deep_focus_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = "Deep Focus",
+                            tint = if (deepFocusActive) palette.background else palette.onAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (deepFocusActive) "SALIR FOCUS" else "DEEP FOCUS",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (deepFocusActive) palette.background else palette.onAccent,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -502,7 +516,7 @@ private fun MusicExpressiveWidget(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -543,13 +557,15 @@ private fun MusicExpressiveWidget(
                             text = titleText,
                             style = MaterialTheme.typography.titleSmall,
                             color = palette.onSurface,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = subtitleText,
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.onSurfaceMuted,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -634,45 +650,54 @@ private fun ClockMatrixWidget(
             .fillMaxSize()
             .testTag("widget_clock_matrix")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "wrbycker · clock",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = clockPrimaryInk.copy(alpha = 0.88f),
-                maxLines = 1
-            )
-            Text(
-                text = hourMin,
-                fontFamily = SilkscreenDotFontFamily,
-                fontSize = 26.sp,
-                color = clockPrimaryInk,
-                maxLines = 1
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isCompact = maxHeight < 130.dp || maxWidth < 120.dp
+            val timeFontSize = when {
+                maxHeight >= 156.dp && maxWidth >= 136.dp -> 32.sp
+                maxHeight >= 118.dp -> 26.sp
+                else -> 21.sp
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 10.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = dayStr,
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = clockMutedInk
+                    text = "wrbycker · clock",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = clockPrimaryInk.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = ":${secs}",
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (palette.isDark && !useAdaptiveOverLight) palette.secondaryAccent else palette.primaryAccent
+                    text = hourMin,
+                    fontFamily = SilkscreenDotFontFamily,
+                    fontSize = timeFontSize,
+                    color = clockPrimaryInk,
+                    maxLines = 1
                 )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = dayStr,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = clockMutedInk
+                    )
+                    Text(
+                        text = ":${secs}",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (palette.isDark && !useAdaptiveOverLight) palette.secondaryAccent else palette.primaryAccent
+                    )
+                }
             }
         }
     }
@@ -1148,6 +1173,10 @@ fun WrbyckerContextualPill(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
+    val useAdaptivePill = !palette.solidCardOpacityEnforced
+    val pillBg = if (useAdaptivePill) adaptiveInk.dockScrimColor else palette.cardSurface.copy(alpha = 0.96f)
+    val pillFg = if (useAdaptivePill) adaptiveInk.dockInk else palette.onSurface
     val activeLabel: String? = when {
         state.config.deepFocusActive -> "DEEP FOCUS ACTIVO"
         state.isTorchOn -> "LINTERNA ENCENDIDA"
@@ -1167,7 +1196,7 @@ fun WrbyckerContextualPill(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(palette.cardSurface.copy(alpha = 0.96f))
+                .background(pillBg)
                 .border(1.dp, palette.primaryAccent.copy(alpha = 0.55f), RoundedCornerShape(50))
                 .clickable {
                     when {
@@ -1190,8 +1219,9 @@ fun WrbyckerContextualPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = palette.onSurface,
-                maxLines = 1
+                color = pillFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

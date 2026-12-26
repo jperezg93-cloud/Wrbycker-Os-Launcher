@@ -15,16 +15,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -65,6 +71,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.SystemBarsLuminanceEffect
@@ -122,8 +129,10 @@ fun HybridAppDrawer(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.background.copy(alpha = 0.97f))
-            .statusBarsPadding()
+            .background(palette.background)
+            .windowInsetsPadding(
+                WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top)
+            )
             .navigationBarsPadding()
             .imePadding()
             .testTag("hybrid_app_drawer")
@@ -132,6 +141,7 @@ fun HybridAppDrawer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(palette.background)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -268,7 +278,7 @@ fun HybridAppDrawer(
                                 appsInCat.chunked(drawerCols).forEach { rowApps ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         rowApps.forEach { app ->
                                             DrawerAppCell(
@@ -522,7 +532,7 @@ private fun DrawerAppCell(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 6.dp, horizontal = 2.dp),
+            .padding(vertical = 6.dp, horizontal = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         WrbyckerAppIcon(
@@ -540,7 +550,12 @@ private fun DrawerAppCell(
                 style = MaterialTheme.typography.labelSmall,
                 color = palette.onBackground,
                 textAlign = TextAlign.Center,
-                maxLines = 2
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 1.dp)
             )
         }
     }

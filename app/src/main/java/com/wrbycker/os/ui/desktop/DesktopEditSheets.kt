@@ -189,7 +189,7 @@ fun DesktopActionsBottomSheet(
             DesktopSheetActionRow(
                 icon = Icons.Default.GridView,
                 title = if (isEditMode) "Salir de edición" else "Editar escritorio",
-                subtitle = "Mover entre páginas, redimensionar Klotski o apilar widgets",
+                subtitle = "Mover, redimensionar o apilar widgets",
                 tag = "desktop_sheet_edit_mode",
                 onClick = onToggleEditMode
             )
