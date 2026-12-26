@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -61,6 +62,7 @@ fun PlayStoreComplianceSection(
         if (palette.isDark) WrbyckerBrand.Mint.copy(alpha = 0.65f) else palette.primaryAccent.copy(alpha = 0.50f)
     )
     var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showMediaDisclosureDialog by remember { mutableStateOf(false) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -216,6 +218,56 @@ fun PlayStoreComplianceSection(
                 }
             }
         }
+
+        // Media & Local Notification Privacy Disclosure Card (zero-permission mode)
+        WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MusicNote,
+                        contentDescription = null,
+                        tint = if (palette.isDark) WrbyckerBrand.Mint else WrbyckerBrand.Violet,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.media_disclosure_section_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.onSurfaceMuted
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.media_disclosure_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.onSurface
+                )
+
+                OutlinedButton(
+                    onClick = { showMediaDisclosureDialog = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
+                    border = outlinedBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("open_media_disclosure_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = outlinedIconTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.media_disclosure_button), maxLines = 1)
+                }
+            }
+        }
     }
 
     if (showPrivacyDialog) {
@@ -259,6 +311,54 @@ fun PlayStoreComplianceSection(
                 Button(
                     onClick = { showPrivacyDialog = false },
                     modifier = Modifier.testTag("close_privacy_dialog_button")
+                ) {
+                    Text("Entendido")
+                }
+            }
+        )
+    }
+
+    if (showMediaDisclosureDialog) {
+        AlertDialog(
+            onDismissRequest = { showMediaDisclosureDialog = false },
+            containerColor = palette.cardSurface,
+            titleContentColor = palette.onSurface,
+            textContentColor = palette.onSurface,
+            title = {
+                Text(
+                    text = stringResource(R.string.media_disclosure_dialog_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.media_disclosure_dialog_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.onSurface
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showMediaDisclosureDialog = false
+                        onOpenAppPermissionsSettings()
+                    },
+                    modifier = Modifier.testTag("media_disclosure_permissions_button")
+                ) {
+                    Text(stringResource(R.string.manage_permissions_button))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showMediaDisclosureDialog = false },
+                    modifier = Modifier.testTag("close_media_disclosure_button")
                 ) {
                     Text("Entendido")
                 }

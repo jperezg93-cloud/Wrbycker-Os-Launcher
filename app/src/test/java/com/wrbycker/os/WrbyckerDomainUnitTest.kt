@@ -363,4 +363,38 @@ class WrbyckerDomainUnitTest {
         assertEquals(1, decoded.aiThemeHistory.size)
         assertEquals("Pixel Matrix", decoded.aiThemeHistory.first().themeName)
     }
+
+    @Test
+    fun `native widgets support 4-column move resize and all five widget shapes persisted in json`() {
+        val codec = JsonBackupCodec()
+        val initial = listOf(
+            DesktopItemRecord(
+                id = "w_clock",
+                kind = DesktopItemKind.NATIVE_WIDGET,
+                rect = GridRect(0, 0, 2, 1),
+                label = NativeWidgetType.CLOCK_MATRIX.label,
+                widgetType = NativeWidgetType.CLOCK_MATRIX,
+                widgetShape = com.wrbycker.os.domain.model.WidgetShapeType.ROUNDED
+            )
+        )
+        // Move to col 1, row 1 on a 4-column grid, then expand to 3x2 and apply SCALLOP shape
+        val moved = KlotskiLayoutEngine.moveItem(initial, "w_clock", targetCol = 1, targetRow = 1, gridCols = 4, gridRows = 6)
+        assertEquals(1, moved.first().rect.col)
+        assertEquals(1, moved.first().rect.row)
+
+        val resizedRight = KlotskiLayoutEngine.resizeItem(moved, "w_clock", ResizeEdge.RIGHT, 1, gridCols = 4, gridRows = 6)
+        val resizedDown = KlotskiLayoutEngine.resizeItem(resizedRight, "w_clock", ResizeEdge.BOTTOM, 1, gridCols = 4, gridRows = 6)
+        assertEquals(3, resizedDown.first().rect.colSpan)
+        assertEquals(2, resizedDown.first().rect.rowSpan)
+
+        com.wrbycker.os.domain.model.WidgetShapeType.entries.forEach { shape ->
+            val shapedPage = com.wrbycker.os.domain.model.DesktopPage(
+                id = "p_shapes",
+                items = listOf(resizedDown.first().copy(widgetShape = shape))
+            )
+            val encoded = codec.encodeConfig(LauncherConfig(gridCols = 4, desktopPages = listOf(shapedPage)))
+            val decoded = codec.decodeConfig(encoded)!!
+            assertEquals(shape, decoded.desktopPages.first().items.first().widgetShape)
+        }
+    }
 }

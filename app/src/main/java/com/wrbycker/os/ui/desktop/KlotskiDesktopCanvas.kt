@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
@@ -36,11 +38,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -50,8 +55,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.wrbycker.os.core.theme.LocalAdaptiveWallpaperInk
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
+import com.wrbycker.os.core.theme.shapeForWidgetType
 import com.wrbycker.os.domain.DockGesturePolicy
 import com.wrbycker.os.domain.KlotskiLayoutEngine
 import com.wrbycker.os.domain.LauncherUiState
@@ -80,6 +88,7 @@ fun KlotskiDesktopCanvas(
     onSelectEditingItem: (String?) -> Unit,
     onResizeItem: (String, ResizeEdge, Int) -> Unit,
     onMoveItem: (String, Int, Int) -> Unit,
+    onCycleItemShape: (String) -> Unit,
     onRemoveItem: (String) -> Unit,
     onLaunchApp: (String, String?) -> Unit,
     onOpenFolder: (String) -> Unit,
@@ -153,9 +162,64 @@ fun KlotskiDesktopCanvas(
         val gridRows = state.config.gridRows.coerceIn(5, 7)
         val cellWidth = (maxWidth - gap * (gridCols - 1)) / gridCols
         val cellHeight = (maxHeight - gap * (gridRows - 1)) / gridRows
+        val densityObj = LocalDensity.current
+        val cellStepXPx = with(densityObj) { (cellWidth + gap).toPx() }.coerceAtLeast(1f)
+        val cellStepYPx = with(densityObj) { (cellHeight + gap).toPx() }.coerceAtLeast(1f)
+        val cellWidthPx = with(densityObj) { cellWidth.toPx() }
+        val cellHeightPx = with(densityObj) { cellHeight.toPx() }
+
+        var draggingItemId by remember(page.id) { mutableStateOf<String?>(null) }
+        var dragOffsetXPx by remember(page.id) { mutableFloatStateOf(0f) }
+        var dragOffsetYPx by remember(page.id) { mutableFloatStateOf(0f) }
+
+        // Live drop target ghost outline while dragging an item across cells
+        val draggedRecord = draggingItemId?.let { id -> page.items.find { it.id == id } }
+        if (draggedRecord != null) {
+            val safeColSpan = draggedRecord.rect.colSpan.coerceIn(1, gridCols)
+            val safeRowSpan = draggedRecord.rect.rowSpan.coerceIn(1, gridRows)
+            val previewCol = (draggedRecord.rect.col + (dragOffsetXPx / cellStepXPx).roundToInt())
+                .coerceIn(0, (gridCols - safeColSpan).coerceAtLeast(0))
+            val previewRow = (draggedRecord.rect.row + (dragOffsetYPx / cellStepYPx).roundToInt())
+                .coerceIn(0, (gridRows - safeRowSpan).coerceAtLeast(0))
+            val previewRect = draggedRecord.rect.copy(col = previewCol, row = previewRow)
+            val canDrop = KlotskiLayoutEngine.canPlace(
+                candidate = previewRect,
+                items = page.items,
+                ignoreItemId = draggedRecord.id,
+                gridCols = gridCols,
+                gridRows = gridRows
+            )
+            val previewShape = if (draggedRecord.kind == DesktopItemKind.NATIVE_WIDGET ||
+                draggedRecord.kind == DesktopItemKind.WIDGET_STACK ||
+                draggedRecord.kind == DesktopItemKind.ANDROID_WIDGET
+            ) {
+                shapeForWidgetType(draggedRecord.widgetShape, palette.cardCornerRadiusDp)
+            } else {
+                RoundedCornerShape(22.dp)
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = (cellWidth + gap) * previewCol, y = (cellHeight + gap) * previewRow)
+                    .size(
+                        width = cellWidth * safeColSpan + gap * (safeColSpan - 1),
+                        height = cellHeight * safeRowSpan + gap * (safeRowSpan - 1)
+                    )
+                    .clip(previewShape)
+                    .background(
+                        (if (canDrop) palette.secondaryAccent else MaterialTheme.colorScheme.error).copy(alpha = 0.16f)
+                    )
+                    .border(
+                        width = 2.dp,
+                        color = if (canDrop) palette.secondaryAccent else MaterialTheme.colorScheme.error,
+                        shape = previewShape
+                    )
+                    .testTag("klotski_drop_preview")
+            )
+        }
 
         page.items.forEach { item ->
             val isEditing = state.editingItemId == item.id
+            val isDraggingThis = draggingItemId == item.id
             val safeColSpan = item.rect.colSpan.coerceIn(1, gridCols)
             val safeRowSpan = item.rect.rowSpan.coerceIn(1, gridRows)
             val safeCol = item.rect.col.coerceIn(0, gridCols - safeColSpan)
@@ -164,20 +228,73 @@ fun KlotskiDesktopCanvas(
             val itemHeight = cellHeight * safeRowSpan + gap * (safeRowSpan - 1)
             val xOffset = (cellWidth + gap) * safeCol
             val yOffset = (cellHeight + gap) * safeRow
+            val isWidgetKind = item.kind == DesktopItemKind.NATIVE_WIDGET ||
+                item.kind == DesktopItemKind.WIDGET_STACK ||
+                item.kind == DesktopItemKind.ANDROID_WIDGET
+            val widgetShape = if (isWidgetKind) {
+                shapeForWidgetType(item.widgetShape, palette.cardCornerRadiusDp)
+            } else {
+                RoundedCornerShape(22.dp)
+            }
 
             Box(
                 modifier = Modifier
+                    .zIndex(if (isDraggingThis) 10f else if (isEditing) 5f else 1f)
                     .offset(x = xOffset, y = yOffset)
+                    .graphicsLayer {
+                        if (isDraggingThis) {
+                            translationX = dragOffsetXPx
+                            translationY = dragOffsetYPx
+                            scaleX = 1.03f
+                            scaleY = 1.03f
+                            alpha = 0.92f
+                        }
+                    }
                     .size(width = itemWidth, height = itemHeight)
                     .then(
                         if (state.isDesktopEditMode && !isEditing) {
                             Modifier.border(
                                 1.dp,
                                 palette.primaryAccent.copy(alpha = 0.45f),
-                                RoundedCornerShape(22.dp)
+                                widgetShape
                             )
                         } else Modifier
                     )
+                    .pointerInput(item.id, item.rect, gridCols, gridRows, cellStepXPx, cellStepYPx) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                onSelectEditingItem(item.id)
+                                draggingItemId = item.id
+                                dragOffsetXPx = 0f
+                                dragOffsetYPx = 0f
+                                onActiveResizeChanged(true)
+                            },
+                            onDragEnd = {
+                                val deltaCols = (dragOffsetXPx / cellStepXPx).roundToInt()
+                                val deltaRows = (dragOffsetYPx / cellStepYPx).roundToInt()
+                                if (deltaCols != 0 || deltaRows != 0) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onMoveItem(item.id, item.rect.col + deltaCols, item.rect.row + deltaRows)
+                                }
+                                draggingItemId = null
+                                dragOffsetXPx = 0f
+                                dragOffsetYPx = 0f
+                                onActiveResizeChanged(false)
+                            },
+                            onDragCancel = {
+                                draggingItemId = null
+                                dragOffsetXPx = 0f
+                                dragOffsetYPx = 0f
+                                onActiveResizeChanged(false)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetXPx += dragAmount.x
+                                dragOffsetYPx += dragAmount.y
+                            }
+                        )
+                    }
                     .combinedClickable(
                         onClick = {
                             if (state.isDesktopEditMode) {
@@ -204,6 +321,7 @@ fun KlotskiDesktopCanvas(
                     item = item,
                     itemWidth = itemWidth,
                     itemHeight = itemHeight,
+                    widgetShape = widgetShape,
                     state = state,
                     iconPipeline = iconPipeline,
                     appWidgetBridge = appWidgetBridge,
@@ -223,9 +341,33 @@ fun KlotskiDesktopCanvas(
                 if (isEditing) {
                     KlotskiResizeOverlay(
                         item = item,
-                        cellWidthPx = with(LocalDensity.current) { cellWidth.toPx() },
-                        cellHeightPx = with(LocalDensity.current) { cellHeight.toPx() },
+                        overlayShape = widgetShape,
+                        showShapeToggle = isWidgetKind,
+                        cellWidthPx = cellWidthPx,
+                        cellHeightPx = cellHeightPx,
                         onActiveResizeChanged = onActiveResizeChanged,
+                        onDragBodyStart = {
+                            draggingItemId = item.id
+                            dragOffsetXPx = 0f
+                            dragOffsetYPx = 0f
+                            onActiveResizeChanged(true)
+                        },
+                        onDragBodyDelta = { dx, dy ->
+                            dragOffsetXPx += dx
+                            dragOffsetYPx += dy
+                        },
+                        onDragBodyEnd = {
+                            val deltaCols = (dragOffsetXPx / cellStepXPx).roundToInt()
+                            val deltaRows = (dragOffsetYPx / cellStepYPx).roundToInt()
+                            if (deltaCols != 0 || deltaRows != 0) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onMoveItem(item.id, item.rect.col + deltaCols, item.rect.row + deltaRows)
+                            }
+                            draggingItemId = null
+                            dragOffsetXPx = 0f
+                            dragOffsetYPx = 0f
+                            onActiveResizeChanged(false)
+                        },
                         onResize = { edge, delta ->
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onResizeItem(item.id, edge, delta)
@@ -233,6 +375,10 @@ fun KlotskiDesktopCanvas(
                         onMove = { dCol, dRow ->
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             onMoveItem(item.id, item.rect.col + dCol, item.rect.row + dRow)
+                        },
+                        onCycleShape = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onCycleItemShape(item.id)
                         },
                         onRemove = {
                             onActiveResizeChanged(false)
@@ -254,6 +400,7 @@ private fun DesktopItemContent(
     item: DesktopItemRecord,
     itemWidth: androidx.compose.ui.unit.Dp,
     itemHeight: androidx.compose.ui.unit.Dp,
+    widgetShape: Shape,
     state: LauncherUiState,
     iconPipeline: IconPipelineEngine,
     appWidgetBridge: AppWidgetHostBridge,
@@ -270,6 +417,7 @@ private fun DesktopItemContent(
     onDeleteNote: (String) -> Unit
 ) {
     val palette = LocalWrbyckerPalette.current
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
     val iconScale = state.config.iconStyle.iconScale.coerceIn(0.75f, 1.25f)
     when (item.kind) {
         DesktopItemKind.APP -> {
@@ -330,7 +478,7 @@ private fun DesktopItemContent(
                         Text(
                             text = displayLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.onBackground,
+                            color = adaptiveInk.headerInk,
                             textAlign = TextAlign.Center,
                             maxLines = 1
                         )
@@ -412,6 +560,7 @@ private fun DesktopItemContent(
                 onAddNote = onAddNote,
                 onToggleNote = onToggleNote,
                 onDeleteNote = onDeleteNote,
+                widgetShape = widgetShape,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -433,6 +582,7 @@ private fun DesktopItemContent(
                 onAddNote = onAddNote,
                 onToggleNote = onToggleNote,
                 onDeleteNote = onDeleteNote,
+                widgetShape = widgetShape,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -442,6 +592,7 @@ private fun DesktopItemContent(
                 appWidgetId = item.androidWidgetId,
                 bridge = appWidgetBridge,
                 fallbackLabel = item.androidWidgetLabel ?: item.label,
+                widgetShape = widgetShape,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -451,11 +602,17 @@ private fun DesktopItemContent(
 @Composable
 private fun KlotskiResizeOverlay(
     item: DesktopItemRecord,
+    overlayShape: Shape,
+    showShapeToggle: Boolean,
     cellWidthPx: Float,
     cellHeightPx: Float,
     onActiveResizeChanged: (Boolean) -> Unit,
+    onDragBodyStart: () -> Unit,
+    onDragBodyDelta: (Float, Float) -> Unit,
+    onDragBodyEnd: () -> Unit,
     onResize: (ResizeEdge, Int) -> Unit,
     onMove: (Int, Int) -> Unit,
+    onCycleShape: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit
 ) {
@@ -466,26 +623,65 @@ private fun KlotskiResizeOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .border(2.dp, palette.secondaryAccent, RoundedCornerShape(22.dp))
-            .background(palette.background.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
+            .border(2.dp, palette.secondaryAccent, overlayShape)
+            .background(palette.background.copy(alpha = 0.22f), overlayShape)
+            .pointerInput(item.id) {
+                detectDragGestures(
+                    onDragStart = { onDragBodyStart() },
+                    onDragEnd = { onDragBodyEnd() },
+                    onDragCancel = { onDragBodyEnd() },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        onDragBodyDelta(dragAmount.x, dragAmount.y)
+                    }
+                )
+            }
             .testTag("klotski_resize_overlay_${item.id}")
     ) {
-        // Live compact size pill (e.g. "2X2")
-        Box(
+        // Live compact size pill (e.g. "2X2") + quick shape toggle for widgets
+        Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(palette.primaryAccent)
-                .padding(horizontal = 10.dp, vertical = 4.dp)
-                .testTag("klotski_size_badge")
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = item.rect.sizeTag,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.onAccent
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.primaryAccent)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .testTag("klotski_size_badge")
+            ) {
+                Text(
+                    text = item.rect.sizeTag,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.onAccent
+                )
+            }
+            if (showShapeToggle) {
+                IconButton(
+                    onClick = onCycleShape,
+                    modifier = Modifier.testTag("klotski_cycle_shape_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(palette.cardSurface.copy(alpha = 0.94f))
+                            .border(1.dp, palette.secondaryAccent, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Category,
+                            contentDescription = "Cambiar forma: ${item.widgetShape.label}",
+                            tint = palette.secondaryAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
         }
 
         // Remove & Done buttons

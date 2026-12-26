@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.wrbycker.os.core.theme.LocalAdaptiveWallpaperInk
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.domain.DockGesturePolicy
 import com.wrbycker.os.domain.DockSwipeAction
@@ -78,6 +79,7 @@ fun DockAndThumbSearchArea(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
     val view = LocalView.current
     val density = LocalDensity.current.density
     var query by remember { mutableStateOf("") }
@@ -204,11 +206,21 @@ fun DockAndThumbSearchArea(
 
         // Customizable Dock (4 or 5 slots + swipe-up second app)
         if (dockSlots.isNotEmpty()) {
+            val isTransparentDock = dockStyle == DockStyle.CRYSTAL || dockStyle == DockStyle.FLOATING
             val dockBg = when (dockStyle) {
                 DockStyle.SOLID -> palette.cardSurface.copy(alpha = 1f)
-                DockStyle.CRYSTAL -> palette.glassSurface
+                DockStyle.CRYSTAL -> adaptiveInk.dockScrimColor
                 DockStyle.HEXAGONAL -> palette.cardSurface.copy(alpha = 0.94f)
-                DockStyle.FLOATING -> palette.cardSurface.copy(alpha = 0.84f)
+                DockStyle.FLOATING -> if (palette.solidCardOpacityEnforced) {
+                    palette.cardSurface.copy(alpha = 0.96f)
+                } else {
+                    adaptiveInk.dockScrimColor.copy(alpha = (adaptiveInk.dockScrimColor.alpha + 0.14f).coerceAtMost(0.92f))
+                }
+            }
+            val dockBorder = if (isTransparentDock && !palette.solidCardOpacityEnforced) {
+                adaptiveInk.dockBorderColor
+            } else {
+                palette.borderColor
             }
             val dockShape = when (dockStyle) {
                 DockStyle.FLOATING -> RoundedCornerShape(50)
@@ -223,7 +235,7 @@ fun DockAndThumbSearchArea(
                     .padding(horizontal = if (dockStyle == DockStyle.FLOATING) 20.dp else 14.dp)
                     .clip(dockShape)
                     .background(dockBg, dockShape)
-                    .border(1.dp, palette.borderColor, dockShape)
+                    .border(1.dp, dockBorder, dockShape)
                     .pointerInput(density) {
                         detectDragGestures(
                             onDragStart = {
@@ -327,7 +339,10 @@ fun DockAndThumbSearchArea(
                                     modifier = Modifier
                                         .size(width = 14.dp, height = 2.dp)
                                         .clip(CircleShape)
-                                        .background(palette.secondaryAccent.copy(alpha = 0.7f))
+                                        .background(
+                                            if (isTransparentDock) adaptiveInk.dockInk.copy(alpha = 0.72f)
+                                            else palette.secondaryAccent.copy(alpha = 0.75f)
+                                        )
                                         .testTag("dock_swipe_indicator_${slot.index}")
                                 )
                             }
@@ -346,8 +361,12 @@ fun DockAndThumbSearchArea(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .clip(RoundedCornerShape(50))
-                .background(palette.cardSurface.copy(alpha = if (palette.solidCardOpacityEnforced) 1f else 0.92f))
-                .border(1.dp, palette.borderColor, RoundedCornerShape(50))
+                .background(palette.cardSurface.copy(alpha = if (palette.solidCardOpacityEnforced) 1f else 0.94f))
+                .border(
+                    1.dp,
+                    if (palette.solidCardOpacityEnforced) palette.borderColor else adaptiveInk.dockBorderColor,
+                    RoundedCornerShape(50)
+                )
                 .pointerInput(density) {
                     detectDragGestures(
                         onDragStart = {

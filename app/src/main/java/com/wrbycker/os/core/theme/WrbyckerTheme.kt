@@ -31,9 +31,13 @@ import com.wrbycker.os.domain.model.IconShapeType
 import com.wrbycker.os.domain.model.StatusBarContrastMode
 import com.wrbycker.os.domain.model.ThemePresetId
 import com.wrbycker.os.domain.model.TypographyMode
+import com.wrbycker.os.domain.model.WidgetShapeType
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sign
 import kotlin.math.sin
 
 val SpaceGroteskFontFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal))
@@ -54,12 +58,63 @@ val HexagonShape: Shape = GenericShape { size, _ ->
     close()
 }
 
+/**
+ * Continuous Material 3 Expressive superellipse squircle (n = 4.2) that adapts cleanly
+ * to any widget aspect ratio without harsh corner discontinuities.
+ */
+val SquircleWidgetShape: Shape = GenericShape { size, _ ->
+    val a = size.width / 2f
+    val b = size.height / 2f
+    val cx = a
+    val cy = b
+    val exp = 2.0 / 4.2
+    val steps = 72
+    for (i in 0 until steps) {
+        val t = (2.0 * PI * i) / steps
+        val ct = cos(t)
+        val st = sin(t)
+        val x = cx + (a * sign(ct) * abs(ct).pow(exp)).toFloat()
+        val y = cy + (b * sign(st) * abs(st).pow(exp)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/**
+ * Material 3 Expressive scalloped cookie shape (12 subtle petals) scaled cleanly to the widget bounds.
+ */
+val ScallopWidgetShape: Shape = GenericShape { size, _ ->
+    val rx = size.width / 2f
+    val ry = size.height / 2f
+    val cx = rx
+    val cy = ry
+    val lobes = 12.0
+    val amp = 0.048
+    val steps = 120
+    for (i in 0 until steps) {
+        val t = (2.0 * PI * i) / steps
+        val radialScale = (1.0 - amp) + amp * cos(lobes * t)
+        val x = cx + (rx * radialScale * cos(t)).toFloat()
+        val y = cy + (ry * radialScale * sin(t)).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
 fun shapeForIconType(type: IconShapeType): Shape = when (type) {
     IconShapeType.SQUIRCLE -> RoundedCornerShape(16.dp)
     IconShapeType.CIRCLE -> CircleShape
     IconShapeType.ROUNDED_SQUARE -> RoundedCornerShape(10.dp)
     IconShapeType.HEXAGON -> HexagonShape
     IconShapeType.PILL -> RoundedCornerShape(percent = 50)
+}
+
+fun shapeForWidgetType(type: WidgetShapeType, defaultCornerDp: Int = 22): Shape = when (type) {
+    WidgetShapeType.ROUNDED -> RoundedCornerShape(defaultCornerDp.coerceIn(0, 28).dp)
+    WidgetShapeType.SQUIRCLE -> SquircleWidgetShape
+    WidgetShapeType.PILL -> RoundedCornerShape(percent = 50)
+    WidgetShapeType.CIRCLE -> CircleShape
+    WidgetShapeType.SCALLOP -> ScallopWidgetShape
 }
 
 fun buildWrbyckerTypography(
@@ -166,14 +221,16 @@ val LocalWrbyckerPalette = staticCompositionLocalOf {
 @Composable
 fun SystemBarsLuminanceEffect(
     visibleBackgroundColor: Color,
-    contrastMode: StatusBarContrastMode
+    contrastMode: StatusBarContrastMode,
+    overrideIsLightBackdrop: Boolean? = null
 ) {
     val view = LocalView.current
     if (view.isInEditMode) return
     val useDarkIcons = when (contrastMode) {
         StatusBarContrastMode.LIGHT_ICONS -> false
         StatusBarContrastMode.DARK_ICONS -> true
-        StatusBarContrastMode.AUTO -> ColorUtils.calculateLuminance(visibleBackgroundColor.toArgb()) > 0.45
+        StatusBarContrastMode.AUTO -> overrideIsLightBackdrop
+            ?: (ColorUtils.calculateLuminance(visibleBackgroundColor.toArgb()) > 0.45)
     }
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
@@ -188,6 +245,7 @@ fun WrbyckerTheme(
     palette: ResolvedThemePalette,
     typographyMode: TypographyMode,
     fontOverride: AiFontChoice? = null,
+    adaptiveInk: AdaptiveWallpaperInk = WallpaperLuminanceAnalyzer.fromPalette(palette),
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (palette.isDark) {
@@ -231,7 +289,10 @@ fun WrbyckerTheme(
         large = RoundedCornerShape((radius + 6).coerceAtMost(28).dp)
     )
 
-    CompositionLocalProvider(LocalWrbyckerPalette provides palette) {
+    CompositionLocalProvider(
+        LocalWrbyckerPalette provides palette,
+        LocalAdaptiveWallpaperInk provides adaptiveInk
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = buildWrbyckerTypography(typographyMode, fontOverride),

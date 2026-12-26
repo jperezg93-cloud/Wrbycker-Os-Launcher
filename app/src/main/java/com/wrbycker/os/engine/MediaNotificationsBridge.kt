@@ -16,7 +16,8 @@ data class ActiveMediaSnapshot(
     val albumArt: Bitmap? = null,
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val isZeroPermissionMode: Boolean = true
 ) {
     val hasSession: Boolean get() = title.isNotBlank() || packageName.isNotBlank() || isPlaying
     val progressFraction: Float
@@ -26,7 +27,7 @@ data class ActiveMediaSnapshot(
 /**
  * Zero-permission media playback bridge backed by Android AudioManager.
  * Complies with Google Play Creator Program rules (no NotificationListenerService
- * and no BIND_NOTIFICATION_LISTENER_SERVICE).
+ * and no BIND_NOTIFICATION_LISTENER_SERVICE). All playback telemetry stays local.
  */
 interface MediaNotificationsBridge {
     val activeMedia: StateFlow<ActiveMediaSnapshot>
@@ -36,6 +37,7 @@ interface MediaNotificationsBridge {
     fun playPause(context: Context): Boolean
     fun skipNext(context: Context): Boolean
     fun skipPrevious(context: Context): Boolean
+    fun clearArtworkCache()
 }
 
 object DefaultMediaNotificationsBridge : MediaNotificationsBridge {
@@ -50,8 +52,25 @@ object DefaultMediaNotificationsBridge : MediaNotificationsBridge {
             val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             audio?.isMusicActive == true
         }.getOrDefault(false)
-        _activeMedia.value = ActiveMediaSnapshot(isPlaying = playing)
+        val previousArt = _activeMedia.value.albumArt
+        if (previousArt != null && !previousArt.isRecycled) {
+            previousArt.recycle()
+        }
+        _activeMedia.value = ActiveMediaSnapshot(
+            isPlaying = playing,
+            isZeroPermissionMode = true
+        )
         _badgeCounts.value = emptyMap()
+    }
+
+    override fun clearArtworkCache() {
+        val previousArt = _activeMedia.value.albumArt
+        if (previousArt != null && !previousArt.isRecycled) {
+            previousArt.recycle()
+        }
+        if (previousArt != null) {
+            _activeMedia.value = _activeMedia.value.copy(albumArt = null)
+        }
     }
 
     override fun playPause(context: Context): Boolean =

@@ -122,7 +122,7 @@ fun HybridAppDrawer(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.background.copy(alpha = 0.98f))
+            .background(palette.background.copy(alpha = 0.97f))
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -424,7 +424,10 @@ fun HybridAppDrawer(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    label = { Text("Nombre") }
+                    label = { Text("Nombre") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
                 )
             },
             confirmButton = {
@@ -449,7 +452,10 @@ fun HybridAppDrawer(
                     value = newName,
                     onValueChange = { newName = it },
                     singleLine = true,
-                    label = { Text("Nombre de categoría") }
+                    label = { Text("Nombre de categoría") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
                 )
             },
             confirmButton = {

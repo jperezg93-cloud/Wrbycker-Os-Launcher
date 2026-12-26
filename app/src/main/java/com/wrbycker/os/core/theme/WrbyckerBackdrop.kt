@@ -61,22 +61,23 @@ fun WrbyckerBackdrop(
     modifier: Modifier = Modifier
 ) {
     val safeParallax = parallaxProgress.coerceIn(-1f, 1f)
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
     Box(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
     ) {
         if (palette.pattern == BackdropPattern.DYNAMIC_WALLPAPER && useSystemWallpaper && customWallpaperUri.isNullOrBlank()) {
-            // Transparent scrim over Android live/system wallpaper (windowShowWallpaper=true)
+            // Adaptive protective scrim over Android live/system wallpaper (windowShowWallpaper=true)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.24f),
+                                adaptiveInk.protectiveTopScrim,
                                 Color.Transparent,
-                                Color.Black.copy(alpha = 0.34f)
+                                adaptiveInk.protectiveBottomScrim
                             )
                         )
                     )
@@ -94,7 +95,15 @@ fun WrbyckerBackdrop(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(palette.background.copy(alpha = 0.30f))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                adaptiveInk.protectiveTopScrim,
+                                palette.background.copy(alpha = 0.14f),
+                                adaptiveInk.protectiveBottomScrim
+                            )
+                        )
+                    )
             )
             return
         }

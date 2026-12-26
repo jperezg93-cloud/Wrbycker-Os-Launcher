@@ -22,11 +22,14 @@
 # Keep JSON Backup & Cache codecs
 -keep class com.wrbycker.os.data.JsonBackupCodec { *; }
 
-# Keep Android launcher Activity and zero-permission media bridge
+# Keep Android launcher Activity, zero-permission media bridge, and adaptive wallpaper analyzer
 -keep public class com.example.MainActivity { *; }
 -keep interface com.wrbycker.os.engine.MediaNotificationsBridge { *; }
 -keep class com.wrbycker.os.engine.DefaultMediaNotificationsBridge { *; }
 -keep class com.wrbycker.os.engine.ActiveMediaSnapshot { *; }
+-keep class com.wrbycker.os.core.theme.AdaptiveWallpaperInk { *; }
+-keep class com.wrbycker.os.core.theme.WallpaperLuminanceAnalyzer { *; }
+-keep enum com.wrbycker.os.domain.model.WidgetShapeType { *; }
 
 # OkHttp 4.12 / Okio / TLS platform providers
 -dontwarn okhttp3.**

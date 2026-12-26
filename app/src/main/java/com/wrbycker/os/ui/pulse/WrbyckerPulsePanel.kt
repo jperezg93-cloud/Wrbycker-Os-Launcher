@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wrbycker.os.core.theme.LocalAdaptiveWallpaperInk
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
 import com.wrbycker.os.domain.LauncherUiState
@@ -76,6 +77,7 @@ fun WrbyckerPulsePanel(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
     var searchQuery by remember { mutableStateOf("") }
     val greeting = remember {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -109,12 +111,12 @@ fun WrbyckerPulsePanel(
                 Text(
                     text = "wrbycker pulse",
                     style = MaterialTheme.typography.labelMedium,
-                    color = palette.secondaryAccent
+                    color = adaptiveInk.headerMutedInk
                 )
                 Text(
                     text = greeting,
                     style = MaterialTheme.typography.displayLarge,
-                    color = palette.onBackground
+                    color = adaptiveInk.headerInk
                 )
             }
         }

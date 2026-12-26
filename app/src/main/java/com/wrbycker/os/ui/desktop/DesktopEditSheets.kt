@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import com.wrbycker.os.domain.model.DesktopItemKind
 import com.wrbycker.os.domain.model.DesktopItemRecord
 import com.wrbycker.os.domain.model.InstalledAppInfo
 import com.wrbycker.os.domain.model.NativeWidgetType
+import com.wrbycker.os.domain.model.WidgetShapeType
 import com.wrbycker.os.engine.IconPipelineEngine
 import com.wrbycker.os.ui.components.WrbyckerAppIcon
 
@@ -111,6 +113,7 @@ fun DesktopActionsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -270,6 +273,7 @@ fun DesktopEditToolbar(
     selectedItem: DesktopItemRecord?,
     onMoveToPrevPage: () -> Unit,
     onMoveToNextPage: () -> Unit,
+    onSelectWidgetShape: (WidgetShapeType) -> Unit,
     onManageStack: () -> Unit,
     onEditFolder: () -> Unit,
     onGroupAppIntoFolder: () -> Unit,
@@ -313,9 +317,9 @@ fun DesktopEditToolbar(
                     )
                     Text(
                         text = if (selectedItem != null) {
-                            "Arrastra los bordes para redimensionar o usa las acciones"
+                            "Arrastra para mover a otra celda, redimensiona desde el borde o cambia la forma"
                         } else {
-                            "Toca cualquier app, carpeta o widget para mover o redimensionar"
+                            "Mantén pulsado para mover o toca un bloque para redimensionar y cambiar forma"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.onSurfaceMuted,
@@ -451,6 +455,57 @@ fun DesktopEditToolbar(
                     }
                 }
             }
+
+            if (selectedItem != null &&
+                (selectedItem.kind == DesktopItemKind.NATIVE_WIDGET ||
+                    selectedItem.kind == DesktopItemKind.WIDGET_STACK ||
+                    selectedItem.kind == DesktopItemKind.ANDROID_WIDGET)
+            ) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    contentPadding = PaddingValues(vertical = 2.dp),
+                    modifier = Modifier.testTag("edit_widget_shape_row")
+                ) {
+                    items(WidgetShapeType.entries, key = { it.name }) { shapeOption ->
+                        val isSelected = selectedItem.widgetShape == shapeOption
+                        Surface(
+                            onClick = { onSelectWidgetShape(shapeOption) },
+                            shape = RoundedCornerShape(50),
+                            color = if (isSelected) palette.primaryAccent else palette.background.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) palette.primaryAccent else palette.borderColor,
+                                    shape = RoundedCornerShape(50)
+                                )
+                                .testTag("edit_widget_shape_${shapeOption.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Forma activa",
+                                        tint = palette.onAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Text(
+                                    text = shapeOption.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) palette.onAccent else palette.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -528,7 +583,9 @@ fun DesktopAppPickerDialog(
         title = { Text(title) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
@@ -621,7 +678,9 @@ fun FolderEditorDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(

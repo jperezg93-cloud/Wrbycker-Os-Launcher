@@ -51,6 +51,14 @@ enum class IconShapeType(val label: String) {
     PILL("Píldora")
 }
 
+enum class WidgetShapeType(val label: String) {
+    ROUNDED("Redondeado"),
+    SQUIRCLE("Squircle"),
+    PILL("Píldora"),
+    CIRCLE("Círculo"),
+    SCALLOP("Festón")
+}
+
 enum class DockStyle(val label: String) {
     CRYSTAL("Cristal"),
     SOLID("Sólido"),
@@ -112,7 +120,8 @@ data class DesktopItemRecord(
     val stackWidgets: List<NativeWidgetType> = emptyList(),
     val stackActiveIndex: Int = 0,
     val androidWidgetId: Int = -1,
-    val androidWidgetLabel: String? = null
+    val androidWidgetLabel: String? = null,
+    val widgetShape: WidgetShapeType = WidgetShapeType.ROUNDED
 )
 
 @JsonClass(generateAdapter = true)

@@ -663,4 +663,40 @@ class WrbyckerRobolectricTest {
             appFlags and android.content.pm.ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC
         )
     }
+
+    @Test
+    fun `adaptive wallpaper luminance switches ink cleanly for light and dark bitmaps and viewModel cycles widget shapes`() {
+        val whiteBmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.WHITE)
+        }
+        val darkBmp = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.rgb(10, 12, 18))
+        }
+        val lightInk = com.wrbycker.os.core.theme.WallpaperLuminanceAnalyzer.analyzeBitmap(whiteBmp)
+        val darkInk = com.wrbycker.os.core.theme.WallpaperLuminanceAnalyzer.analyzeBitmap(darkBmp)
+
+        assertTrue("White wallpaper must be classified as light backdrop", lightInk.isLightBackdrop)
+        assertFalse("Dark wallpaper must be classified as dark backdrop", darkInk.isLightBackdrop)
+        assertTrue("Light wallpaper luminance should exceed 0.85", lightInk.overallLuminance > 0.85f)
+        assertTrue("Dark wallpaper luminance should stay below 0.15", darkInk.overallLuminance < 0.15f)
+        assertTrue("Light backdrop header ink must be dark", lightInk.headerInk.red < 0.2f)
+        assertTrue("Dark backdrop header ink must be light", darkInk.headerInk.red > 0.85f)
+
+        whiteBmp.recycle()
+        darkBmp.recycle()
+
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.wrbycker.os.domain.LauncherViewModel(app)
+        val firstWidget = vm.uiState.value.config.desktopPages.first().items
+            .first { it.kind == com.wrbycker.os.domain.model.DesktopItemKind.NATIVE_WIDGET }
+        assertEquals(com.wrbycker.os.domain.model.WidgetShapeType.ROUNDED, firstWidget.widgetShape)
+
+        vm.cycleDesktopItemShape(0, firstWidget.id)
+        val cycled = vm.uiState.value.config.desktopPages.first().items.first { it.id == firstWidget.id }
+        assertEquals(com.wrbycker.os.domain.model.WidgetShapeType.SQUIRCLE, cycled.widgetShape)
+
+        vm.setDesktopItemShape(0, firstWidget.id, com.wrbycker.os.domain.model.WidgetShapeType.SCALLOP)
+        val scalloped = vm.uiState.value.config.desktopPages.first().items.first { it.id == firstWidget.id }
+        assertEquals(com.wrbycker.os.domain.model.WidgetShapeType.SCALLOP, scalloped.widgetShape)
+    }
 }

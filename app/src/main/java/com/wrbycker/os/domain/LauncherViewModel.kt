@@ -12,7 +12,9 @@ import com.wrbycker.os.ai.AiArtDirectorClient
 import com.wrbycker.os.ai.KeyReadResult
 import com.wrbycker.os.ai.KeystoreSecretVault
 import com.wrbycker.os.ai.OfflinePaletteDirector
+import com.wrbycker.os.core.theme.AdaptiveWallpaperInk
 import com.wrbycker.os.core.theme.ResolvedThemePalette
+import com.wrbycker.os.core.theme.WallpaperLuminanceAnalyzer
 import com.wrbycker.os.core.theme.resolveThemePalette
 import com.wrbycker.os.data.LauncherPreferencesStore
 import com.wrbycker.os.domain.model.AiFontChoice
@@ -43,6 +45,7 @@ import com.wrbycker.os.domain.model.SystemTelemetry
 import com.wrbycker.os.domain.model.ThemePresetId
 import com.wrbycker.os.domain.model.TypographyMode
 import com.wrbycker.os.domain.model.WeatherSnapshot
+import com.wrbycker.os.domain.model.WidgetShapeType
 import com.wrbycker.os.engine.ActiveMediaSnapshot
 import com.wrbycker.os.engine.AppCatalogEngine
 import com.wrbycker.os.engine.AppWidgetHostBridge
@@ -78,6 +81,9 @@ data class FolderEditorRequest(
 data class LauncherUiState(
     val config: LauncherConfig = LauncherConfig(),
     val palette: ResolvedThemePalette = resolveThemePalette(ThemePresetId.WRBYCKER_AMOLED, CustomThemeSpec()),
+    val adaptiveInk: AdaptiveWallpaperInk = WallpaperLuminanceAnalyzer.fromPalette(
+        resolveThemePalette(ThemePresetId.WRBYCKER_AMOLED, CustomThemeSpec())
+    ),
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val iconPacks: List<IconPackInfo> = emptyList(),
     val telemetry: SystemTelemetry = SystemTelemetry(),
@@ -159,9 +165,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     state.copy(
                         config = saved,
                         palette = resolved,
+                        adaptiveInk = WallpaperLuminanceAnalyzer.fromPalette(resolved),
                         lastAiBlueprint = state.lastAiBlueprint ?: saved.aiThemeHistory.firstOrNull()
                     )
                 }
+                refreshAdaptiveWallpaperInk(saved, resolved)
             }
         }
         viewModelScope.launch {
@@ -206,6 +214,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun onResumeLauncher() {
         mediaBridge.refreshPlaybackState(getApplication())
         refreshTelemetryAndCalendar()
+        val state = _uiState.value
+        refreshAdaptiveWallpaperInk(state.config, state.palette)
+    }
+
+    private fun refreshAdaptiveWallpaperInk(config: LauncherConfig, palette: ResolvedThemePalette) {
+        viewModelScope.launch {
+            val ink = WallpaperLuminanceAnalyzer.resolveForCurrentBackdrop(
+                context = getApplication(),
+                palette = palette,
+                customWallpaperUri = config.customTheme.customWallpaperUri,
+                useSystemWallpaper = config.customTheme.useSystemWallpaper
+            )
+            _uiState.update { it.copy(adaptiveInk = ink) }
+        }
     }
 
     fun onStopLauncher() {
@@ -316,7 +338,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun persistConfig(newConfig: LauncherConfig) {
         hasUserMutatedConfig = true
         val resolved = resolveThemePalette(newConfig.activeThemeId, newConfig.customTheme)
-        _uiState.update { it.copy(config = newConfig, palette = resolved) }
+        _uiState.update {
+            it.copy(
+                config = newConfig,
+                palette = resolved,
+                adaptiveInk = WallpaperLuminanceAnalyzer.fromPalette(resolved)
+            )
+        }
+        refreshAdaptiveWallpaperInk(newConfig, resolved)
         viewModelScope.launch {
             preferencesStore.saveConfig(newConfig)
         }
@@ -795,6 +824,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             pages[pageIndex] = page.copy(items = updatedItems)
             persistConfig(cfg.copy(desktopPages = pages))
         }
+    }
+
+    fun setDesktopItemShape(pageIndex: Int, itemId: String, shape: WidgetShapeType) {
+        val cfg = _uiState.value.config
+        val pages = cfg.desktopPages.toMutableList()
+        val page = pages.getOrNull(pageIndex) ?: return
+        val updatedItems = page.items.map { item ->
+            if (item.id == itemId && (
+                    item.kind == DesktopItemKind.NATIVE_WIDGET ||
+                    item.kind == DesktopItemKind.WIDGET_STACK ||
+                    item.kind == DesktopItemKind.ANDROID_WIDGET
+                )
+            ) {
+                item.copy(widgetShape = shape)
+            } else {
+                item
+            }
+        }
+        if (updatedItems != page.items) {
+            pages[pageIndex] = page.copy(items = updatedItems)
+            persistConfig(cfg.copy(desktopPages = pages))
+        }
+    }
+
+    fun cycleDesktopItemShape(pageIndex: Int, itemId: String) {
+        val page = _uiState.value.config.desktopPages.getOrNull(pageIndex) ?: return
+        val item = page.items.find { it.id == itemId } ?: return
+        val allShapes = WidgetShapeType.entries
+        val nextIndex = (allShapes.indexOf(item.widgetShape) + 1) % allShapes.size
+        setDesktopItemShape(pageIndex, itemId, allShapes[nextIndex])
     }
 
     fun moveDesktopItemToPage(fromPageIndex: Int, itemId: String, targetPageIndex: Int) {

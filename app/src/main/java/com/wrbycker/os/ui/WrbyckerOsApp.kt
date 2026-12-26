@@ -294,11 +294,13 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
     WrbyckerTheme(
         palette = state.palette,
         typographyMode = state.config.typographyMode,
-        fontOverride = state.config.customTheme.fontFamilyOverride
+        fontOverride = state.config.customTheme.fontFamilyOverride,
+        adaptiveInk = state.adaptiveInk
     ) {
         SystemBarsLuminanceEffect(
             visibleBackgroundColor = state.palette.background,
-            contrastMode = state.config.statusBarMode
+            contrastMode = state.config.statusBarMode,
+            overrideIsLightBackdrop = state.adaptiveInk.isLightBackdrop
         )
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -356,6 +358,11 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                                         viewModel.moveDesktopItemToPage(desktopIdx, it.id, desktopIdx + 1)
                                     }
                                 },
+                                onSelectWidgetShape = { shape ->
+                                    selectedItem?.let {
+                                        viewModel.setDesktopItemShape(desktopIdx, it.id, shape)
+                                    }
+                                },
                                 onManageStack = {
                                     selectedItem?.let { viewModel.openStackEditor(desktopIdx, it.id) }
                                 },
@@ -405,6 +412,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                             onSelectEditingItem = { viewModel.setEditingItem(it) },
                             onResizeItem = { id, edge, delta -> viewModel.resizeDesktopItem(desktopIdx, id, edge, delta) },
                             onMoveItem = { id, col, row -> viewModel.moveDesktopItem(desktopIdx, id, col, row) },
+                            onCycleItemShape = { id -> viewModel.cycleDesktopItemShape(desktopIdx, id) },
                             onRemoveItem = { id -> viewModel.removeDesktopItem(desktopIdx, id) },
                             onLaunchApp = { pkg, act -> viewModel.launchApp(pkg, act) },
                             onOpenFolder = { viewModel.openFolder(it) },
@@ -445,7 +453,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                                             .clip(CircleShape)
                                             .background(
                                                 if (active) state.palette.primaryAccent
-                                                else state.palette.onBackground.copy(alpha = 0.35f)
+                                                else state.adaptiveInk.headerInk.copy(alpha = 0.42f)
                                             )
                                     )
                                 }

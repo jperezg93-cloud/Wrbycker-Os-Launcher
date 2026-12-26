@@ -65,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -77,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.wrbycker.os.core.theme.JetBrainsMonoFontFamily
+import com.wrbycker.os.core.theme.LocalAdaptiveWallpaperInk
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.SilkscreenDotFontFamily
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
@@ -102,6 +104,7 @@ fun NativeWidgetRenderer(
     onAddNote: (String) -> Unit,
     onToggleNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     when (widgetType) {
@@ -109,31 +112,39 @@ fun NativeWidgetRenderer(
             state = state,
             onEditWeather = onEditWeather,
             onRequestCalendarPermission = onRequestCalendarPermission,
+            widgetShape = widgetShape,
             modifier = modifier
         )
 
         NativeWidgetType.NEURAL_CORE -> NeuralCoreWidget(
             deepFocusActive = state.config.deepFocusActive,
             onToggleDeepFocus = onToggleDeepFocus,
+            widgetShape = widgetShape,
             modifier = modifier
         )
 
         NativeWidgetType.MUSIC_EXPRESSIVE -> MusicExpressiveWidget(
             state = state,
             onDispatchMediaKey = onDispatchMediaKey,
+            widgetShape = widgetShape,
             modifier = modifier
         )
 
-        NativeWidgetType.CLOCK_MATRIX -> ClockMatrixWidget(modifier = modifier)
+        NativeWidgetType.CLOCK_MATRIX -> ClockMatrixWidget(
+            widgetShape = widgetShape,
+            modifier = modifier
+        )
 
         NativeWidgetType.WEATHER_CARD -> WeatherCardWidget(
             state = state,
             onEditWeather = onEditWeather,
+            widgetShape = widgetShape,
             modifier = modifier
         )
 
         NativeWidgetType.TELEMETRY_HUD -> TelemetryHudWidget(
             state = state,
+            widgetShape = widgetShape,
             modifier = modifier
         )
 
@@ -142,6 +153,7 @@ fun NativeWidgetRenderer(
             onAddNote = onAddNote,
             onToggleNote = onToggleNote,
             onDeleteNote = onDeleteNote,
+            widgetShape = widgetShape,
             modifier = modifier
         )
 
@@ -150,6 +162,7 @@ fun NativeWidgetRenderer(
             onToggleTorch = onToggleTorch,
             onOpenWidgets = onOpenWidgets,
             onOpenStudio = onOpenStudio,
+            widgetShape = widgetShape,
             modifier = modifier
         )
     }
@@ -172,6 +185,7 @@ fun WidgetStackRenderer(
     onAddNote: (String) -> Unit,
     onToggleNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
@@ -208,6 +222,7 @@ fun WidgetStackRenderer(
             onAddNote = onAddNote,
             onToggleNote = onToggleNote,
             onDeleteNote = onDeleteNote,
+            widgetShape = widgetShape,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -244,15 +259,20 @@ private fun AtAGlanceWidget(
     state: LauncherUiState,
     onEditWeather: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
+    val isTranslucentCard = !palette.solidCardOpacityEnforced && palette.cardAlpha < 0.94f
+    val primaryInk = if (isTranslucentCard && adaptiveInk.isLightBackdrop) adaptiveInk.headerInk else palette.onSurface
     val dateLabel = remember {
         SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("es-MX")).format(Date()).replaceFirstChar { it.uppercase() }
     }
     val weather = state.config.manualWeather
 
     WrbyckerCardContainer(
+        shape = widgetShape,
         modifier = modifier
             .fillMaxSize()
             .testTag("widget_at_a_glance")
@@ -271,7 +291,7 @@ private fun AtAGlanceWidget(
                 Text(
                     text = dateLabel,
                     style = MaterialTheme.typography.titleMedium,
-                    color = palette.onSurface,
+                    color = primaryInk,
                     maxLines = 1
                 )
 
@@ -354,10 +374,12 @@ private fun AtAGlanceWidget(
 private fun NeuralCoreWidget(
     deepFocusActive: Boolean,
     onToggleDeepFocus: () -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
     WrbyckerCardContainer(
+        shape = widgetShape,
         accentBorder = deepFocusActive,
         modifier = modifier
             .fillMaxSize()
@@ -457,6 +479,7 @@ private fun NeuralCoreWidget(
 private fun MusicExpressiveWidget(
     state: LauncherUiState,
     onDispatchMediaKey: (Int) -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
@@ -470,6 +493,7 @@ private fun MusicExpressiveWidget(
     }
 
     WrbyckerCardContainer(
+        shape = widgetShape,
         modifier = modifier
             .fillMaxSize()
             .testTag("widget_music_expressive")
@@ -583,8 +607,15 @@ private fun MusicExpressiveWidget(
 }
 
 @Composable
-private fun ClockMatrixWidget(modifier: Modifier = Modifier) {
+private fun ClockMatrixWidget(
+    widgetShape: Shape? = null,
+    modifier: Modifier = Modifier
+) {
     val palette = LocalWrbyckerPalette.current
+    val adaptiveInk = LocalAdaptiveWallpaperInk.current
+    val useAdaptiveOverLight = !palette.solidCardOpacityEnforced && palette.cardAlpha < 0.94f && adaptiveInk.isLightBackdrop
+    val clockPrimaryInk = if (useAdaptiveOverLight) adaptiveInk.clockInk else palette.onSurface
+    val clockMutedInk = if (useAdaptiveOverLight) adaptiveInk.clockSecondaryInk else palette.onSurfaceMuted
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -598,7 +629,7 @@ private fun ClockMatrixWidget(modifier: Modifier = Modifier) {
     val dayStr = SimpleDateFormat("dd · MM", Locale.getDefault()).format(date)
 
     WrbyckerCardContainer(
-        shape = RoundedCornerShape(28.dp),
+        shape = widgetShape ?: RoundedCornerShape(28.dp),
         modifier = modifier
             .fillMaxSize()
             .testTag("widget_clock_matrix")
@@ -611,16 +642,17 @@ private fun ClockMatrixWidget(modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "wb · clock",
+                text = "wrbycker · clock",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = palette.onSurface.copy(alpha = 0.88f)
+                color = clockPrimaryInk.copy(alpha = 0.88f),
+                maxLines = 1
             )
             Text(
                 text = hourMin,
                 fontFamily = SilkscreenDotFontFamily,
                 fontSize = 26.sp,
-                color = palette.onSurface,
+                color = clockPrimaryInk,
                 maxLines = 1
             )
             Row(
@@ -632,14 +664,14 @@ private fun ClockMatrixWidget(modifier: Modifier = Modifier) {
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = palette.onSurfaceMuted
+                    color = clockMutedInk
                 )
                 Text(
                     text = ":${secs}",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (palette.isDark) palette.secondaryAccent else palette.primaryAccent
+                    color = if (palette.isDark && !useAdaptiveOverLight) palette.secondaryAccent else palette.primaryAccent
                 )
             }
         }
@@ -652,12 +684,14 @@ private fun ChecklistNotesWidget(
     onAddNote: (String) -> Unit,
     onToggleNote: (String) -> Unit,
     onDeleteNote: (String) -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
     var draft by remember { mutableStateOf("") }
 
     WrbyckerCardContainer(
+        shape = widgetShape,
         modifier = modifier
             .fillMaxSize()
             .testTag("widget_checklist_notes")
@@ -772,10 +806,12 @@ private fun QuickControlsWidget(
     onToggleTorch: () -> Unit,
     onOpenWidgets: () -> Unit,
     onOpenStudio: () -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
     WrbyckerCardContainer(
+        shape = widgetShape,
         modifier = modifier
             .fillMaxSize()
             .testTag("widget_quick_controls")
@@ -856,11 +892,13 @@ private fun QuickControlsWidget(
 private fun WeatherCardWidget(
     state: LauncherUiState,
     onEditWeather: () -> Unit,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
     val weather = state.config.manualWeather
     WrbyckerCardContainer(
+        shape = widgetShape,
         modifier = modifier
             .fillMaxSize()
             .clickable(onClick = onEditWeather)
@@ -920,6 +958,7 @@ private fun WeatherCardWidget(
 @Composable
 private fun TelemetryHudWidget(
     state: LauncherUiState,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
@@ -929,6 +968,7 @@ private fun TelemetryHudWidget(
     } else 0f
 
     WrbyckerCardContainer(
+        shape = widgetShape,
         modifier = modifier
             .fillMaxSize()
             .testTag("widget_telemetry_hud")
@@ -1062,11 +1102,12 @@ fun AndroidAppWidgetHostCell(
     appWidgetId: Int,
     bridge: AppWidgetHostBridge,
     fallbackLabel: String,
+    widgetShape: Shape? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalWrbyckerPalette.current
     val hostView = remember(appWidgetId) { bridge.createHostView(appWidgetId) }
-    WrbyckerCardContainer(modifier = modifier.fillMaxSize()) {
+    WrbyckerCardContainer(shape = widgetShape, modifier = modifier.fillMaxSize()) {
         if (hostView != null) {
             BoxWithConstraints(
                 modifier = Modifier
