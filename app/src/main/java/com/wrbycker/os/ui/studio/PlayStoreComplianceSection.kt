@@ -314,7 +314,7 @@ fun PlayStoreComplianceSection(
                 TextButton(
                     onClick = {
                         showPrivacyDialog = false
-                        onOpenExternalUrl("https://sites.google.com/view/wrbycker")
+                        onOpenExternalUrl("https://jperezg93-cloud.github.io/Wrbycker/")
                     },
                     modifier = Modifier.testTag("privacy_portal_link_button")
                 ) {
