@@ -24,7 +24,7 @@ wrbycker OS es el launcher Android de wrbycker, un producto público dentro de U
 
 Para instalarlo, permite la instalación de apps desde el navegador o el gestor de archivos que uses, abre el APK e instálalo. También puedes elegir wrbycker OS como pantalla de inicio predeterminada.
 
-- [Puerta principal](https://sites.google.com/view/wrbycker)
+- [Puerta principal](https://jperezg93-cloud.github.io/Wrbycker/)
 
 ## Licencia
 

@@ -1234,7 +1234,7 @@ private fun WrbyckerOfficialSignatureCard(
         Spacer(Modifier.height(10.dp))
 
         val topRowLinks = listOf(
-            Triple("La Puerta", "https://sites.google.com/view/wrbycker", "ecosystem_link_la_puerta"),
+            Triple("La Puerta", "https://jperezg93-cloud.github.io/Wrbycker/", "ecosystem_link_la_puerta"),
             Triple("Universe", "https://jperezg93-cloud.github.io/wrbycker-universe/", "ecosystem_link_universe")
         )
         Column(
