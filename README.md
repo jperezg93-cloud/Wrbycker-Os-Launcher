@@ -30,6 +30,4 @@ Para instalarlo, permite la instalación de apps desde el navegador o el gestor 
 
 Este repositorio se distribuye bajo la licencia MIT. Consulta [LICENSE](LICENSE).
 
-![wrbycker](assets/wrbycker-signature-card.png)
-
-Created by Jael
+![wrbycker · Created by Jael](assets/wrbycker-signature-card.png)
