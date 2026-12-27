@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
@@ -183,6 +185,7 @@ fun PlayStoreComplianceSection(
                         onClick = { showPrivacyDialog = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
                         border = outlinedBorder,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -195,12 +198,18 @@ fun PlayStoreComplianceSection(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.privacy_policy_button), maxLines = 1)
+                        Text(
+                            text = stringResource(R.string.privacy_policy_button),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     OutlinedButton(
                         onClick = onOpenAppPermissionsSettings,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
                         border = outlinedBorder,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
@@ -213,7 +222,12 @@ fun PlayStoreComplianceSection(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.manage_permissions_button), maxLines = 1)
+                        Text(
+                            text = stringResource(R.string.manage_permissions_button),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

@@ -672,7 +672,7 @@ private fun DesignAndIconsSection(
             }
         }
 
-        // Icon Engine: Style (Color / Monocromo AMOLED / Contorno), Shape (Círculo / Squircle / Cuadrado redondeado), Size, Show Labels
+        // Icon Engine: Style (Color / Contorno / Mono), Shape (2x2: Círculo / Squircle / Hexágono / Redondeado), Size, Show Labels
         WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -689,126 +689,83 @@ private fun DesignAndIconsSection(
                     Triple("Color", isColor, "icon_style_color") to {
                         onUpdateIconStyle { it.copy(monochromeMode = false, outlineWhiteMode = false) }
                     },
-                    Triple("Monocromo AMOLED", isMono, "icon_style_monochrome") to {
-                        onUpdateIconStyle { it.copy(monochromeMode = true, outlineWhiteMode = false) }
-                    },
                     Triple("Contorno", isOutline, "icon_style_outline") to {
                         onUpdateIconStyle { it.copy(monochromeMode = false, outlineWhiteMode = true) }
+                    },
+                    Triple("Mono", isMono, "icon_style_monochrome") to {
+                        onUpdateIconStyle { it.copy(monochromeMode = true, outlineWhiteMode = false) }
                     }
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(styleOptions[0], styleOptions[2]).forEach { (meta, onClick) ->
-                            val (label, active, tag) = meta
-                            Surface(
-                                onClick = onClick,
-                                shape = RoundedCornerShape(50),
-                                color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag(tag)
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (active) palette.onAccent else palette.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val (monoLabel, monoActive, monoTag) = styleOptions[1].first
-                    Surface(
-                        onClick = styleOptions[1].second,
-                        shape = RoundedCornerShape(50),
-                        color = if (monoActive) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag(monoTag)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    styleOptions.forEach { (meta, onClick) ->
+                        val (label, active, tag) = meta
+                        Surface(
+                            onClick = onClick,
+                            shape = RoundedCornerShape(50),
+                            color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag(tag)
                         ) {
-                            Text(
-                                text = monoLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (monoActive) palette.onAccent else palette.onSurface,
-                                maxLines = 1
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (active) palette.onAccent else palette.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
 
                 Text("Forma de ícono", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
-                val topRowShapes = listOf(
-                    IconShapeType.CIRCLE,
-                    IconShapeType.SQUIRCLE,
-                    IconShapeType.HEXAGON
+                val shapeRows = listOf(
+                    listOf(IconShapeType.CIRCLE, IconShapeType.SQUIRCLE),
+                    listOf(IconShapeType.HEXAGON, IconShapeType.ROUNDED_SQUARE)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        topRowShapes.forEach { shape ->
-                            val active = state.config.iconStyle.shape == shape
-                            Surface(
-                                onClick = { onUpdateIconStyle { it.copy(shape = shape) } },
-                                shape = RoundedCornerShape(50),
-                                color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("icon_shape_${shape.name.lowercase()}")
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 8.dp)
+                    shapeRows.forEach { rowShapes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowShapes.forEach { shape ->
+                                val active = state.config.iconStyle.shape == shape
+                                Surface(
+                                    onClick = { onUpdateIconStyle { it.copy(shape = shape) } },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (active) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("icon_shape_${shape.name.lowercase()}")
                                 ) {
-                                    Text(
-                                        text = shape.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (active) palette.onAccent else palette.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1
-                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = shape.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (active) palette.onAccent else palette.onSurface,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    }
-                    val roundedSquareActive = state.config.iconStyle.shape == IconShapeType.ROUNDED_SQUARE
-                    Surface(
-                        onClick = { onUpdateIconStyle { it.copy(shape = IconShapeType.ROUNDED_SQUARE) } },
-                        shape = RoundedCornerShape(50),
-                        color = if (roundedSquareActive) palette.primaryAccent else palette.background.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("icon_shape_rounded_square")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        ) {
-                            Text(
-                                text = IconShapeType.ROUNDED_SQUARE.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (roundedSquareActive) palette.onAccent else palette.onSurface,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
-                            )
                         }
                     }
                 }

@@ -841,71 +841,157 @@ private fun QuickControlsWidget(
             .fillMaxSize()
             .testTag("widget_quick_controls")
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
         ) {
-            IconButton(
-                onClick = onToggleTorch,
-                modifier = Modifier.testTag("torch_toggle_button")
+            val isWide = maxWidth >= 260.dp
+            val showLabels = maxHeight >= 66.dp
+            val badgeSize = if (isWide) 40.dp else 36.dp
+            val iconSize = if (isWide) 20.dp else 18.dp
+            val rowGap = if (isWide) 12.dp else 6.dp
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(rowGap, Alignment.CenterHorizontally)
+            ) {
+                QuickControlTile(
+                    icon = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
+                    label = "Linterna",
+                    contentDescription = "Linterna",
+                    iconTint = if (isTorchOn) palette.onAccent else palette.onSurface,
+                    badgeColor = if (isTorchOn) palette.primaryAccent else palette.background.copy(alpha = 0.55f),
+                    badgeSize = badgeSize,
+                    iconSize = iconSize,
+                    showLabel = showLabels,
+                    isWide = isWide,
+                    onClick = onToggleTorch,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("torch_toggle_button")
+                )
+
+                QuickControlTile(
+                    icon = Icons.Default.Widgets,
+                    label = "Widgets",
+                    contentDescription = "Añadir widgets",
+                    iconTint = palette.onSurface,
+                    badgeColor = palette.background.copy(alpha = 0.55f),
+                    badgeSize = badgeSize,
+                    iconSize = iconSize,
+                    showLabel = showLabels,
+                    isWide = isWide,
+                    onClick = onOpenWidgets,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_widgets_quick_button")
+                )
+
+                QuickControlTile(
+                    icon = Icons.Default.Tune,
+                    label = "Studio",
+                    contentDescription = "wrbycker studio",
+                    iconTint = palette.secondaryAccent,
+                    badgeColor = palette.background.copy(alpha = 0.55f),
+                    badgeSize = badgeSize,
+                    iconSize = iconSize,
+                    showLabel = showLabels,
+                    isWide = isWide,
+                    onClick = onOpenStudio,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_studio_quick_button")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickControlTile(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    contentDescription: String,
+    iconTint: androidx.compose.ui.graphics.Color,
+    badgeColor: androidx.compose.ui.graphics.Color,
+    badgeSize: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+    showLabel: Boolean,
+    isWide: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWrbyckerPalette.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = palette.onSurface.copy(alpha = 0.06f),
+        modifier = modifier.heightIn(min = 48.dp)
+    ) {
+        if (isWide && showLabel) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(badgeSize)
                         .clip(CircleShape)
-                        .background(
-                            if (isTorchOn) palette.primaryAccent else palette.background.copy(alpha = 0.5f)
-                        ),
+                        .background(badgeColor),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                        contentDescription = "Linterna",
-                        tint = if (isTorchOn) palette.onAccent else palette.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = icon,
+                        contentDescription = contentDescription,
+                        tint = iconTint,
+                        modifier = Modifier.size(iconSize)
                     )
                 }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-
-            IconButton(
-                onClick = onOpenWidgets,
-                modifier = Modifier.testTag("open_widgets_quick_button")
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(badgeSize)
                         .clip(CircleShape)
-                        .background(palette.background.copy(alpha = 0.5f)),
+                        .background(badgeColor),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Widgets,
-                        contentDescription = "Añadir widgets",
-                        tint = palette.onSurface,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = icon,
+                        contentDescription = contentDescription,
+                        tint = iconTint,
+                        modifier = Modifier.size(iconSize)
                     )
                 }
-            }
-
-            IconButton(
-                onClick = onOpenStudio,
-                modifier = Modifier.testTag("open_studio_quick_button")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(palette.background.copy(alpha = 0.5f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = "wrbycker studio",
-                        tint = palette.secondaryAccent,
-                        modifier = Modifier.size(20.dp)
+                if (showLabel) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

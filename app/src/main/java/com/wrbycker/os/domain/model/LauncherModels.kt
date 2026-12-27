@@ -46,7 +46,7 @@ enum class StatusBarContrastMode(val label: String) {
 enum class IconShapeType(val label: String) {
     SQUIRCLE("Squircle"),
     CIRCLE("Círculo"),
-    ROUNDED_SQUARE("Cuadrado redondeado"),
+    ROUNDED_SQUARE("Redondeado"),
     HEXAGON("Hexágono"),
     PILL("Píldora")
 }
