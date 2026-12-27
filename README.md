@@ -15,16 +15,18 @@ Wrbycker OS se construye mirando los dos lados: la arquitectura y las funciones 
 
 ## Inicio rápido
 
-1. Instala Wrbycker OS en tu teléfono Android (el enlace de descarga se agregará con el lanzamiento).
+1. Descarga el APK firmado desde [GitHub Releases](https://github.com/jperezg93-cloud/Wrbycker-Os-Launcher/releases). En Android, permite instalar apps desde el navegador o el gestor de archivos que uses, abre el APK e instálalo. Obtainium puede seguir las GitHub Releases de este repositorio para avisarte de actualizaciones.
 2. Elige Wrbycker OS como pantalla de inicio predeterminada.
 3. Abre wrbycker studio para elegir un tema o ajustar colores, íconos y dock.
 4. Desliza para abrir wrbycker pulse o el cajón de apps.
+
+Privacidad: [PRIVACY.md](PRIVACY.md) · Licencia: [LICENSE](LICENSE)
 
 ## Qué incluye
 
 - **Escritorio por páginas**: cuadrícula configurable, widgets y ajuste de tamaño y posición.
 - **At a Glance**: vista rápida con clima actual, con respaldo local si no hay conexión.
-- **Media Bridge**: muestra la reproducción actual (carátula, título, artista y progreso) y los avisos de tus apps cuando concedes el acceso a notificaciones.
+- **Media Bridge**: detecta si hay reproducción activa y envía controles locales (reproducir, pausar, siguiente y anterior) mediante AudioManager, sin leer notificaciones ni pedir permisos extra.
 - **wrbycker studio**: temas, fondo propio, colores, tipografía, estilo de íconos, dock, búsqueda y gestos.
 - **wrbycker pulse**: panel lateral con búsqueda, titulares RSS, nota rápida y apps frecuentes.
 - **Cajón de apps híbrido**: vista agrupada o A–Z con barra alfabética.
