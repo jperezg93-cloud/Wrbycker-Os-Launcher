@@ -61,6 +61,9 @@ data class ResolvedThemePalette(
     val primaryAccentText: Color = legibleAccent(primaryAccent, cardSurface, MIN_TEXT_CONTRAST)
     val secondaryAccentText: Color = legibleAccent(secondaryAccent, cardSurface, MIN_TEXT_CONTRAST)
     val secondaryAccentIcon: Color = legibleAccent(secondaryAccent, cardSurface, MIN_ICON_CONTRAST)
+
+    val isPureBlackBackdrop: Boolean
+        get() = background == WrbyckerBrand.PureBlack && backgroundSecondary == WrbyckerBrand.PureBlack
 }
 
 const val MIN_TEXT_CONTRAST = 4.5
@@ -148,8 +151,9 @@ fun basePaletteForPreset(presetId: ThemePresetId): ResolvedThemePalette = when (
 
     ThemePresetId.WRBYCKER_AMOLED -> ResolvedThemePalette(
         presetId = presetId,
+        // Pure #000000 end to end: on pOLED those pixels are off
         background = WrbyckerBrand.PureBlack,
-        backgroundSecondary = WrbyckerBrand.PoledDeep,
+        backgroundSecondary = WrbyckerBrand.PureBlack,
         cardSurface = Color(0xFF0F1322),
         cardAlpha = 1f,
         glassSurface = Color(0xE60E1220),
@@ -278,7 +282,9 @@ fun resolveThemePalette(
         CustomBackdropPattern.SUBTLE_GRADIENT -> BackdropPattern.SUBTLE_GRADIENT
         null -> base.pattern
     }
-    val resolvedBgSecondary = if (custom.backgroundHex != null) {
+    val resolvedBgSecondary = if (bg == WrbyckerBrand.PureBlack && base.backgroundSecondary == bg) {
+        WrbyckerBrand.PureBlack
+    } else if (custom.backgroundHex != null) {
         val blendTarget = if (isDarkBg) Color(0xFF14192B) else Color(0xFFE9ECF6)
         Color(ColorUtils.blendARGB(bg.toArgb(), blendTarget.toArgb(), 0.25f))
     } else {

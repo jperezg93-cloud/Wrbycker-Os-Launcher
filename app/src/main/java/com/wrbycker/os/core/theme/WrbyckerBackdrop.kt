@@ -187,16 +187,19 @@ fun WrbyckerBackdrop(
                             strokeWidth = 2.4.dp.toPx(),
                             cap = StrokeCap.Round
                         )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.primaryAccent.copy(alpha = 0.22f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * (0.8f - safeParallax * 0.1f), size.height * 0.22f),
-                                radius = size.width * 0.65f
+                        // On a pure black pOLED backdrop the glow would keep a third of the panel lit
+                        if (!palette.isPureBlackBackdrop) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        palette.primaryAccent.copy(alpha = 0.22f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width * (0.8f - safeParallax * 0.1f), size.height * 0.22f),
+                                    radius = size.width * 0.65f
+                                )
                             )
-                        )
+                        }
                     }
 
                     BackdropPattern.FLUTED_DAY, BackdropPattern.GLASS_PASTEL -> {

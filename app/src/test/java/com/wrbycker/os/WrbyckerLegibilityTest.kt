@@ -8,9 +8,12 @@ import com.wrbycker.os.core.theme.WrbyckerBrand
 import com.wrbycker.os.core.theme.basePaletteForPreset
 import com.wrbycker.os.core.theme.buildWrbyckerColorScheme
 import com.wrbycker.os.core.theme.inkOverCard
+import com.wrbycker.os.core.theme.resolveThemePalette
 import com.wrbycker.os.domain.ContrastAuditor.contrastRatio
+import com.wrbycker.os.domain.model.CustomThemeSpec
 import com.wrbycker.os.domain.model.ThemePresetId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +62,15 @@ class WrbyckerLegibilityTest {
                 assertContrast("$preset light=$isLight", inkOverCard(p, isLight), seen, MIN_TEXT_CONTRAST)
             }
         }
+    }
+
+    @Test
+    fun `amoled theme backdrop is pure black top to bottom`() {
+        assertTrue(basePaletteForPreset(ThemePresetId.WRBYCKER_AMOLED).isPureBlackBackdrop)
+        val customized = CustomThemeSpec(backgroundHex = "#000000", accentHex = "#75EBCB")
+        assertTrue(resolveThemePalette(ThemePresetId.WRBYCKER_AMOLED, customized).isPureBlackBackdrop)
+        val recolored = CustomThemeSpec(backgroundHex = "#0B0E19")
+        assertFalse(resolveThemePalette(ThemePresetId.WRBYCKER_AMOLED, recolored).isPureBlackBackdrop)
     }
 
     @Test
