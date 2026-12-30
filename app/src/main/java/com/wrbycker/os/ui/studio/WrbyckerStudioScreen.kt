@@ -996,7 +996,7 @@ private fun DesignAndIconsSection(
                     ) {
                         Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Quitar página", maxLines = 1)
+                        Text("Quitar página", maxLines = 2, textAlign = TextAlign.Center)
                     }
                     Button(
                         onClick = onAddDesktopPage,
@@ -1008,7 +1008,7 @@ private fun DesignAndIconsSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Añadir página", maxLines = 1)
+                        Text("Añadir página", maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
 

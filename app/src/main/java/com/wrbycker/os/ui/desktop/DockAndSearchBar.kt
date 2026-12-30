@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -217,7 +218,9 @@ fun DockAndThumbSearchArea(
                     adaptiveInk.dockScrimColor.copy(alpha = (adaptiveInk.dockScrimColor.alpha + 0.14f).coerceAtMost(0.92f))
                 }
             }
-            val dockBorder = if (isTransparentDock && !palette.solidCardOpacityEnforced) {
+            val dockBorder = if (palette.cardBorderWidthDp <= 0f) {
+                Color.Transparent
+            } else if (isTransparentDock && !palette.solidCardOpacityEnforced) {
                 adaptiveInk.dockBorderColor
             } else {
                 palette.borderColor
@@ -364,7 +367,11 @@ fun DockAndThumbSearchArea(
                 .background(palette.cardSurface.copy(alpha = if (palette.solidCardOpacityEnforced) 1f else 0.94f))
                 .border(
                     1.dp,
-                    if (palette.solidCardOpacityEnforced) palette.borderColor else adaptiveInk.dockBorderColor,
+                    when {
+                        palette.cardBorderWidthDp <= 0f -> Color.Transparent
+                        palette.solidCardOpacityEnforced -> palette.borderColor
+                        else -> adaptiveInk.dockBorderColor
+                    },
                     RoundedCornerShape(50)
                 )
                 .pointerInput(density) {

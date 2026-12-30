@@ -189,6 +189,12 @@ fun buildWrbyckerTypography(
             fontSize = 13.sp,
             lineHeight = 19.sp
         ),
+        bodySmall = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        ),
         labelLarge = TextStyle(
             fontFamily = displayFont,
             fontWeight = FontWeight.SemiBold,

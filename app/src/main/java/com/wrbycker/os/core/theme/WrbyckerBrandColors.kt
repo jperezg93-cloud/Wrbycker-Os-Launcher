@@ -291,7 +291,7 @@ fun resolveThemePalette(
         base.backgroundSecondary
     }
     val resolvedRadius = (custom.cardCornerRadiusDp ?: base.cardCornerRadiusDp).coerceIn(0, 28)
-    val resolvedBorderWidth = (custom.cardBorderWidthDp ?: base.cardBorderWidthDp).coerceIn(0.5f, 3f)
+    val resolvedBorderWidth = (custom.cardBorderWidthDp ?: base.cardBorderWidthDp).coerceIn(0f, 3f)
 
     return base.copy(
         background = bg,

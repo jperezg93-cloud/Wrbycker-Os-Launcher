@@ -314,7 +314,7 @@ fun AiStudioSection(
                             .heightIn(min = 48.dp)
                             .testTag("save_api_key_button")
                     ) {
-                        Text("Guardar cifrada", maxLines = 1)
+                        Text("Guardar cifrada", maxLines = 2, textAlign = TextAlign.Center)
                     }
                     OutlinedButton(
                         onClick = onTestConnection,
@@ -326,7 +326,7 @@ fun AiStudioSection(
                             .heightIn(min = 48.dp)
                             .testTag("test_ai_connection_button")
                     ) {
-                        Text("Probar conexión", maxLines = 1)
+                        Text("Probar conexión", maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
 
@@ -435,7 +435,7 @@ fun AiStudioSection(
                         } else {
                             Icon(Icons.Default.ColorLens, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Generar tema", maxLines = 1)
+                            Text("Generar tema", maxLines = 2, textAlign = TextAlign.Center)
                         }
                     }
 
@@ -456,7 +456,7 @@ fun AiStudioSection(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Clonar foto", maxLines = 1)
+                        Text("Clonar foto", maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
 
@@ -712,7 +712,7 @@ private fun BlueprintSpecCard(
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             BlueprintMetaRow("Tipografía", blueprint.fontFamily.label)
             BlueprintMetaRow("Patrón fondo", blueprint.backdropPattern.label)
-            BlueprintMetaRow("Tarjetas", "Radio ${blueprint.cardCornerRadiusDp}dp · Borde ${blueprint.cardBorderWidthDp}dp")
+            BlueprintMetaRow("Tarjetas", "Radio ${blueprint.cardCornerRadiusDp}dp · ${if (blueprint.cardBorderWidthDp > 0f) "Borde ${blueprint.cardBorderWidthDp}dp" else "Sin borde"}")
             BlueprintMetaRow("Íconos", "${blueprint.iconStyleMode.label} · ${blueprint.iconShape.label}")
         }
     }

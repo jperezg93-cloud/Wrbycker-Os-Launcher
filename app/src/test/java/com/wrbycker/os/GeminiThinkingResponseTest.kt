@@ -1,7 +1,9 @@
 package com.wrbycker.os
 
 import com.wrbycker.os.ai.AiArtDirectorClient
+import com.wrbycker.os.core.theme.resolveThemePalette
 import com.wrbycker.os.data.JsonBackupCodec
+import com.wrbycker.os.domain.LauncherViewModel
 import com.wrbycker.os.domain.model.AiProvider
 import com.wrbycker.os.domain.model.AiProviderConfig
 import com.wrbycker.os.domain.model.LauncherConfig
@@ -131,5 +133,22 @@ class GeminiThinkingResponseTest {
         }
         assertEquals("gemini-4-hydrogen", reload("gemini-2.5-flash"))
         assertEquals("gemini-3.8-flash", reload("gemini-3.8-flash"))
+    }
+
+    @Test
+    fun `a brief without borders gives a borderless theme all the way to the palette`() {
+        val json = """{"themeName":"Amoled Dorado","backgroundHex":"#000000","surfaceHex":"#121212","accentHex":"#FFD600","cardBorderWidthDp":0.5}"""
+        fun borderFor(brief: String) =
+            AiArtDirectorClient.parseThemeBlueprintJson(json, userBrief = brief).cardBorderWidthDp
+
+        assertEquals(0f, borderFor("Tema Amoled #000000 con acento dorado y sin bordes"), 0f)
+        assertEquals(0.5f, borderFor("Tema Amoled con acento fucsia y bordes redondos"), 0f)
+        assertEquals(0.5f, borderFor("Tema oscuro sin bordes redondos"), 0f)
+
+        val blueprint = AiArtDirectorClient.parseThemeBlueprintJson(json, userBrief = "dorado sin bordes")
+        val (config, _) = LauncherViewModel.buildAppliedBlueprintState(LauncherConfig(), blueprint)
+        val reloaded = JsonBackupCodec.decodeConfig(JsonBackupCodec.encodeConfig(config))!!
+        assertEquals(0f, resolveThemePalette(config.activeThemeId, config.customTheme).cardBorderWidthDp, 0f)
+        assertEquals(0f, resolveThemePalette(reloaded.activeThemeId, reloaded.customTheme).cardBorderWidthDp, 0f)
     }
 }

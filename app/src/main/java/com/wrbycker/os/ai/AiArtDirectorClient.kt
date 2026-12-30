@@ -262,8 +262,8 @@ class AiArtDirectorClient(
             return """
 Genera un JSON estricto para un tema de launcher Android (WCAG AA >= 4.5:1).
 Claves exactas:
-{"themeName":"string<=28","basePreset":"PORCELAIN_GLASS|WRBYCKER_AMOLED|LIQUID_STUDIO_HEX|SPATIAL_CARBON|GLASS_PASTEL","backgroundHex":"#RRGGBB","surfaceHex":"#RRGGBB","accentHex":"#RRGGBB","secondaryAccentHex":"#RRGGBB","fontFamily":"SPACE_GROTESK|PLUS_JAKARTA|JETBRAINS_MONO|SILKSCREEN","backdropPattern":"SOLID_POLED|MICRO_DOT|PIXEL_GRID|SUBTLE_GRADIENT","cardCornerRadiusDp":0-28,"cardBorderWidthDp":0.5-3.0,"iconStyleMode":"COLOR|MONOCHROME|OUTLINE","iconShape":"CIRCLE|SQUIRCLE|ROUNDED_SQUARE"}
-Reglas: si piden "pixel" usa fontFamily="SILKSCREEN", backdropPattern="PIXEL_GRID" y cardCornerRadiusDp<=4.
+{"themeName":"string<=28","basePreset":"PORCELAIN_GLASS|WRBYCKER_AMOLED|LIQUID_STUDIO_HEX|SPATIAL_CARBON|GLASS_PASTEL","backgroundHex":"#RRGGBB","surfaceHex":"#RRGGBB","accentHex":"#RRGGBB","secondaryAccentHex":"#RRGGBB","fontFamily":"SPACE_GROTESK|PLUS_JAKARTA|JETBRAINS_MONO|SILKSCREEN","backdropPattern":"SOLID_POLED|MICRO_DOT|PIXEL_GRID|SUBTLE_GRADIENT","cardCornerRadiusDp":0-28,"cardBorderWidthDp":0-3.0,"iconStyleMode":"COLOR|MONOCHROME|OUTLINE","iconShape":"CIRCLE|SQUIRCLE|ROUNDED_SQUARE"}
+Reglas: si piden "pixel" usa fontFamily="SILKSCREEN", backdropPattern="PIXEL_GRID" y cardCornerRadiusDp<=4. Si piden "sin bordes" usa cardBorderWidthDp=0.
 Solicitud: $cleanBrief
             """.trimIndent()
         }
@@ -364,9 +364,13 @@ Solicitud: $cleanBrief
             val parsedRadius = obj.optInt("cardCornerRadiusDp", if (wantsPixel) 2 else 22).coerceIn(0, 28)
             val cardRadius = if (wantsPixel) parsedRadius.coerceAtMost(4) else parsedRadius
 
-            val parsedBorder = obj.optDouble("cardBorderWidthDp", if (wantsPixel) 2.0 else 1.0)
-                .toFloat()
-                .coerceIn(0.5f, 3.0f)
+            val parsedBorder = if (asksForNoBorder(userBrief)) {
+                0f
+            } else {
+                obj.optDouble("cardBorderWidthDp", if (wantsPixel) 2.0 else 1.0)
+                    .toFloat()
+                    .coerceIn(0f, 3.0f)
+            }
 
             val iconStyleMode = runCatching {
                 val rawStyle = obj.optString("iconStyleMode", "").trim().uppercase()
@@ -405,6 +409,11 @@ Solicitud: $cleanBrief
                 createdAtEpochMs = System.currentTimeMillis()
             )
         }
+
+        /** "sin bordes" means no outline; "sin bordes redondos" only talks about the corner shape. */
+        private fun asksForNoBorder(userBrief: String): Boolean =
+            Regex("\\bsin\\s+(?:los\\s+|ning[uú]n\\s+)?bordes?\\b(?!\\s+(?:muy\\s+)?(?:redond|curv|rect))", RegexOption.IGNORE_CASE)
+                .containsMatchIn(userBrief)
 
         private fun sanitizeHex(raw: String?, fallback: String): String {
             val cleaned = raw?.trim()?.removePrefix("#").orEmpty()

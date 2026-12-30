@@ -377,7 +377,11 @@ fun WrbyckerCardContainer(
         modifier = modifier
             .clip(resolvedShape)
             .background(bgColor, resolvedShape)
-            .border(resolvedBorderWidth, border, resolvedShape),
+            // border(0.dp) still draws a 1px hairline, so a borderless theme must skip it
+            .then(
+                if (resolvedBorderWidth > 0.dp) Modifier.border(resolvedBorderWidth, border, resolvedShape)
+                else Modifier
+            ),
         content = content
     )
 }

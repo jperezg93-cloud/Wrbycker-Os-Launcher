@@ -1500,7 +1500,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 fontFamilyOverride = blueprint.fontFamily,
                 backdropPatternOverride = blueprint.backdropPattern,
                 cardCornerRadiusDp = blueprint.cardCornerRadiusDp.coerceIn(0, 28),
-                cardBorderWidthDp = blueprint.cardBorderWidthDp.coerceIn(0.5f, 3f),
+                cardBorderWidthDp = blueprint.cardBorderWidthDp.coerceIn(0f, 3f),
                 customWallpaperUri = wallpaperUri,
                 useSystemWallpaper = false
             )
