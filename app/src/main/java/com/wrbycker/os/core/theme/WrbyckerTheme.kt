@@ -278,8 +278,7 @@ fun WrbyckerTheme(
     adaptiveInk: AdaptiveWallpaperInk = WallpaperLuminanceAnalyzer.fromPalette(palette),
     content: @Composable () -> Unit
 ) {
-    // Remembered on purpose: Material's ColorScheme has no structural equality, so building a new
-    // instance per recomposition would invalidate every composable that reads MaterialTheme.
+    // Rebuilt only when their inputs change, not on every recomposition
     val colorScheme = remember(palette) { buildWrbyckerColorScheme(palette) }
     val typography = remember(typographyMode, fontOverride) {
         buildWrbyckerTypography(typographyMode, fontOverride)
