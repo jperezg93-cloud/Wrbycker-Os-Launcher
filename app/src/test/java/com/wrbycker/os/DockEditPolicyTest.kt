@@ -28,7 +28,7 @@ class DockEditPolicyTest {
 
         val empty = (0..3).fold(dock) { current, _ -> DockEditPolicy.removeApp(current, 0) }
         assertTrue(empty.slots.isEmpty())
-        val reloaded = JsonBackupCodec.decodeConfig(JsonBackupCodec.encodeConfig(LauncherConfig(dockConfig = empty)))!!
+        val reloaded = JsonBackupCodec().decodeConfig(JsonBackupCodec().encodeConfig(LauncherConfig(dockConfig = empty)))!!
         assertTrue("An emptied dock must not be refilled on restart", reloaded.dockConfig.customized)
     }
 
@@ -55,8 +55,8 @@ class DockEditPolicyTest {
 
     @Test
     fun `backups from before the dock editor still load`() {
-        val old = JsonBackupCodec.encodeConfig(LauncherConfig(dockConfig = dock)).replace(",\"customized\":false", "")
+        val old = JsonBackupCodec().encodeConfig(LauncherConfig(dockConfig = dock)).replace(",\"customized\":false", "")
         assertFalse(old.contains("customized"))
-        assertEquals(dock, JsonBackupCodec.decodeConfig(old)!!.dockConfig)
+        assertEquals(dock, JsonBackupCodec().decodeConfig(old)!!.dockConfig)
     }
 }

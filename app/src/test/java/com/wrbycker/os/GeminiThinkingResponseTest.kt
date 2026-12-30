@@ -147,7 +147,7 @@ class GeminiThinkingResponseTest {
 
         val blueprint = AiArtDirectorClient.parseThemeBlueprintJson(json, userBrief = "dorado sin bordes")
         val (config, _) = LauncherViewModel.buildAppliedBlueprintState(LauncherConfig(), blueprint)
-        val reloaded = JsonBackupCodec.decodeConfig(JsonBackupCodec.encodeConfig(config))!!
+        val reloaded = JsonBackupCodec().decodeConfig(JsonBackupCodec().encodeConfig(config))!!
         assertEquals(0f, resolveThemePalette(config.activeThemeId, config.customTheme).cardBorderWidthDp, 0f)
         assertEquals(0f, resolveThemePalette(reloaded.activeThemeId, reloaded.customTheme).cardBorderWidthDp, 0f)
     }
