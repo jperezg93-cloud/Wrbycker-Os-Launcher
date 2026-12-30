@@ -56,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wrbycker.os.core.theme.SystemBarsLuminanceEffect
 import com.wrbycker.os.core.theme.WrbyckerBackdrop
 import com.wrbycker.os.core.theme.WrbyckerTheme
+import com.wrbycker.os.domain.DockEditPolicy
 import com.wrbycker.os.domain.KlotskiLayoutEngine
 import com.wrbycker.os.domain.LauncherViewModel
 import com.wrbycker.os.domain.PoledShieldPolicy
@@ -66,6 +67,7 @@ import com.wrbycker.os.ui.desktop.DesktopActionsBottomSheet
 import com.wrbycker.os.ui.desktop.DesktopAppPickerDialog
 import com.wrbycker.os.ui.desktop.DesktopEditToolbar
 import com.wrbycker.os.ui.desktop.DockAndThumbSearchArea
+import com.wrbycker.os.ui.desktop.DockEditorDialog
 import com.wrbycker.os.ui.desktop.FolderEditorDialog
 import com.wrbycker.os.ui.desktop.FolderOpenDialog
 import com.wrbycker.os.ui.desktop.IconCustomizationDialog
@@ -85,6 +87,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
     val context = LocalContext.current
 
     var showIconAppChooser by remember { mutableStateOf(false) }
+    var showDockEditor by remember { mutableStateOf(false) }
 
     // Never allow Back button to exit the home launcher activity
     BackHandler(enabled = true) {
@@ -96,6 +99,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
             state.folderEditorTarget != null -> viewModel.closeFolderEditor()
             state.stackEditorTarget != null -> viewModel.closeStackEditor()
             state.editingIconPackage != null -> viewModel.setEditingIconPackage(null)
+            showDockEditor -> showDockEditor = false
             state.isWeatherEditorOpen -> viewModel.openWeatherEditor(false)
             state.isWidgetPickerOpen -> viewModel.openWidgetPicker(false)
             state.activeFolderId != null -> viewModel.openFolder(null)
@@ -492,7 +496,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                             state = state,
                             iconPipeline = viewModel.iconPipeline,
                             onLaunchApp = { pkg, act -> viewModel.launchApp(pkg, act) },
-                            onEditIcon = { pkg -> viewModel.setEditingIconPackage(pkg) },
+                            onEditDock = { showDockEditor = true },
                             onOpenDrawer = { viewModel.openDrawer(true) },
                             onWebSearch = { viewModel.appCatalog.openWebSearch(it) }
                         )
@@ -549,6 +553,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onRemoveDesktopPage = { viewModel.removeLastDesktopPage() },
                     onSetDockStyle = { viewModel.setDockStyle(it) },
                     onSetDockSlotCount = { viewModel.setDockSlotCount(it) },
+                    onEditDockApps = { showDockEditor = true },
                     onSetShowSearchBar = { viewModel.setShowSearchBar(it) },
                     onSetShowSwipeIndicators = { viewModel.setShowSwipeIndicators(it) },
                     onUpdateIconStyle = { viewModel.updateIconStyle(it) },
@@ -697,6 +702,21 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                         viewModel.setEditingIconPackage(app.packageName)
                     },
                     onDismiss = { showIconAppChooser = false }
+                )
+            }
+
+            if (showDockEditor) {
+                DockEditorDialog(
+                    state = state,
+                    iconPipeline = viewModel.iconPipeline,
+                    onSetApp = { position, pkg -> viewModel.editDock { DockEditPolicy.setApp(it, position, pkg) } },
+                    onSetSwipeUpApp = { position, pkg ->
+                        viewModel.editDock { DockEditPolicy.setSwipeUpApp(it, position, pkg) }
+                    },
+                    onRemoveApp = { position -> viewModel.editDock { DockEditPolicy.removeApp(it, position) } },
+                    onMoveEarlier = { position -> viewModel.editDock { DockEditPolicy.moveEarlier(it, position) } },
+                    onEditIcon = { pkg -> viewModel.setEditingIconPackage(pkg) },
+                    onDismiss = { showDockEditor = false }
                 )
             }
 

@@ -159,7 +159,9 @@ data class DockConfig(
     val style: DockStyle = DockStyle.CRYSTAL,
     val slots: List<DockSlot> = emptyList(),
     val showSearchBar: Boolean = true,
-    val showSwipeIndicators: Boolean = true
+    val showSwipeIndicators: Boolean = true,
+    /** True once the person picks the dock apps: an empty or shorter dock is then their choice. */
+    val customized: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

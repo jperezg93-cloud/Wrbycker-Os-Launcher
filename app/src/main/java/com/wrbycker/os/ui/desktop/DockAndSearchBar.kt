@@ -74,7 +74,7 @@ fun DockAndThumbSearchArea(
     state: LauncherUiState,
     iconPipeline: IconPipelineEngine,
     onLaunchApp: (String, String?) -> Unit,
-    onEditIcon: (String) -> Unit,
+    onEditDock: () -> Unit,
     onOpenDrawer: () -> Unit,
     onWebSearch: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -320,7 +320,7 @@ fun DockAndThumbSearchArea(
                                 onClick = { onLaunchApp(slot.primaryPackage, appInfo?.activityName) },
                                 onLongClick = {
                                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    onEditIcon(slot.primaryPackage)
+                                    onEditDock()
                                 }
                             )
                             .testTag("dock_slot_${slot.index}"),

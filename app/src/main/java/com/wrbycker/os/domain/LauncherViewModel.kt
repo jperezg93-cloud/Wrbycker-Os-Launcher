@@ -28,6 +28,7 @@ import com.wrbycker.os.domain.model.ContrastAuditReport
 import com.wrbycker.os.domain.model.CustomThemeSpec
 import com.wrbycker.os.domain.model.DesktopItemKind
 import com.wrbycker.os.domain.model.DesktopItemRecord
+import com.wrbycker.os.domain.model.DockConfig
 import com.wrbycker.os.domain.model.DockSlot
 import com.wrbycker.os.domain.model.DockStyle
 import com.wrbycker.os.domain.model.DrawerViewMode
@@ -275,7 +276,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             savedConfigLoaded.await()
             val current = _uiState.value.config
             var updated = current
-            if (current.dockConfig.slots.isEmpty() && apps.isNotEmpty()) {
+            if (!current.dockConfig.customized && current.dockConfig.slots.isEmpty() && apps.isNotEmpty()) {
                 val seededSlots = apps.take(current.dockConfig.slotCount).mapIndexed { index, app ->
                     val swipeApp = apps.getOrNull(index + current.dockConfig.slotCount)?.packageName
                     DockSlot(index = index, primaryPackage = app.packageName, swipeUpPackage = swipeApp)
@@ -754,12 +755,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistConfig(cfg.copy(dockConfig = cfg.dockConfig.copy(style = style)))
     }
 
+    fun editDock(transform: (DockConfig) -> DockConfig) {
+        val cfg = _uiState.value.config
+        val updated = transform(cfg.dockConfig)
+        if (updated != cfg.dockConfig) persistConfig(cfg.copy(dockConfig = updated))
+    }
+
     fun setDockSlotCount(count: Int) {
         val clamped = count.coerceIn(4, 5)
         val cfg = _uiState.value.config
         val apps = _uiState.value.installedApps
         val currentSlots = cfg.dockConfig.slots.toMutableList()
-        while (currentSlots.size < clamped && apps.isNotEmpty()) {
+        while (!cfg.dockConfig.customized && currentSlots.size < clamped && apps.isNotEmpty()) {
             val pkg = apps[currentSlots.size % apps.size].packageName
             currentSlots += DockSlot(currentSlots.size, pkg, apps[(currentSlots.size + 4) % apps.size].packageName)
         }
