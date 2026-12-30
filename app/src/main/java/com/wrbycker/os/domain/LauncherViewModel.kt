@@ -139,6 +139,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
+    // Declared before init: its coroutines start eagerly on Main.immediate and already use these
+    private var hasUserMutatedConfig = false
+    private val savedConfigLoaded = CompletableDeferred<Unit>()
+    private val isLauncherVisible = MutableStateFlow(false)
+    private var adaptiveInkJob: Job? = null
+
     init {
         appWidgetBridge.startListening()
         observePreferences()
@@ -155,11 +161,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
         appWidgetBridge.stopListening()
     }
-
-    private var hasUserMutatedConfig = false
-    private val savedConfigLoaded = CompletableDeferred<Unit>()
-    private val isLauncherVisible = MutableStateFlow(false)
-    private var adaptiveInkJob: Job? = null
 
     private fun observePreferences() {
         viewModelScope.launch {

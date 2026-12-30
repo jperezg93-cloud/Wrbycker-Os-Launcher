@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.wrbycker.os.core.theme.WallpaperLuminanceAnalyzer
 import com.wrbycker.os.core.theme.WrbyckerTheme
 import com.wrbycker.os.core.theme.basePaletteForPreset
+import com.wrbycker.os.core.theme.buildWrbyckerColorScheme
 import com.wrbycker.os.domain.model.ThemePresetId
 import com.wrbycker.os.domain.model.TypographyMode
 import org.junit.Assert.assertEquals
@@ -32,30 +33,47 @@ class WrbyckerThemeRecompositionTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    @Test
-    fun `recomposing the theme with the same palette does not invalidate its readers`() {
-        val palette = basePaletteForPreset(ThemePresetId.WRBYCKER_AMOLED)
-        val ink = WallpaperLuminanceAnalyzer.fromPalette(palette)
+    /** Recomposes a parent five times, as a swipe does, and returns how often theme readers re-ran. */
+    private fun extraReadsWhileRecomposing(
+        theme: @Composable (content: @Composable () -> Unit) -> Unit
+    ): Int {
         val frame = mutableIntStateOf(0)
-        var parentPasses = 0
+        var contentPasses = 0
         themeReads = 0
-
         composeRule.setContent {
-            frame.intValue
-            SideEffect { parentPasses++ }
-            WrbyckerTheme(palette = palette, typographyMode = TypographyMode.GEOMETRIC, adaptiveInk = ink) {
+            val current = frame.intValue
+            theme {
+                // Capturing the frame gives the theme a new content lambda, like the launcher root does
+                SideEffect { if (current >= 0) contentPasses++ }
                 ThemeReader()
             }
         }
         composeRule.waitForIdle()
         val initialReads = themeReads
-
         repeat(5) {
             composeRule.runOnIdle { frame.intValue++ }
             composeRule.waitForIdle()
         }
+        assertEquals("The content must really recompose", 6, contentPasses)
+        return themeReads - initialReads
+    }
 
-        assertEquals("The parent must really recompose", 6, parentPasses)
-        assertEquals("Readers of MaterialTheme must be skipped", initialReads, themeReads)
+    @Test
+    fun `recomposing the launcher theme with the same palette does not invalidate its readers`() {
+        val palette = basePaletteForPreset(ThemePresetId.WRBYCKER_AMOLED)
+        val ink = WallpaperLuminanceAnalyzer.fromPalette(palette)
+        val extra = extraReadsWhileRecomposing { content ->
+            WrbyckerTheme(palette, TypographyMode.GEOMETRIC, adaptiveInk = ink, content = content)
+        }
+        assertEquals(0, extra)
+    }
+
+    @Test
+    fun `control - a color scheme rebuilt per recomposition invalidates every reader`() {
+        val palette = basePaletteForPreset(ThemePresetId.WRBYCKER_AMOLED)
+        val extra = extraReadsWhileRecomposing { content ->
+            MaterialTheme(colorScheme = buildWrbyckerColorScheme(palette), content = content)
+        }
+        assertEquals(5, extra)
     }
 }
