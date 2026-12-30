@@ -191,7 +191,7 @@ fun DockAndThumbSearchArea(
                         Icon(
                             imageVector = Icons.Default.Public,
                             contentDescription = "Buscar en web",
-                            tint = palette.secondaryAccent,
+                            tint = palette.secondaryAccentIcon,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(

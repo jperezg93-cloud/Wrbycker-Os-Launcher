@@ -2,6 +2,7 @@ package com.wrbycker.os.core.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.wrbycker.os.domain.model.CustomBackdropPattern
@@ -55,7 +56,15 @@ data class ResolvedThemePalette(
     val solidCardOpacityEnforced: Boolean,
     val cardCornerRadiusDp: Int = 22,
     val cardBorderWidthDp: Float = 1f
-)
+) {
+    /** Accent variants that stay legible as text (4.5:1) or icons (3:1) over [cardSurface]. */
+    val primaryAccentText: Color = legibleAccent(primaryAccent, cardSurface, MIN_TEXT_CONTRAST)
+    val secondaryAccentText: Color = legibleAccent(secondaryAccent, cardSurface, MIN_TEXT_CONTRAST)
+    val secondaryAccentIcon: Color = legibleAccent(secondaryAccent, cardSurface, MIN_ICON_CONTRAST)
+}
+
+const val MIN_TEXT_CONTRAST = 4.5
+const val MIN_ICON_CONTRAST = 3.0
 
 data class CuratedSwatch(
     val name: String,
@@ -95,6 +104,24 @@ fun pickHighContrastForeground(background: Color): Color {
     val darkContrast = ColorUtils.calculateContrast(WrbyckerBrand.PoledDeep.toArgb(), background.toArgb())
     val lightContrast = ColorUtils.calculateContrast(WrbyckerBrand.Porcelain.toArgb(), background.toArgb())
     return if (lightContrast >= darkContrast) WrbyckerBrand.Porcelain else WrbyckerBrand.PoledDeep
+}
+
+/**
+ * Keeps [accent] when it already meets [minContrast] over [surface]; otherwise returns the first
+ * official brand color that does (violet, pleca, mint), and plain high-contrast ink as last resort.
+ */
+fun legibleAccent(accent: Color, surface: Color, minContrast: Double): Color {
+    val opaqueSurface = surface.copy(alpha = 1f)
+    return listOf(accent, WrbyckerBrand.Violet, WrbyckerBrand.Pleca, WrbyckerBrand.Mint)
+        .firstOrNull { ColorUtils.calculateContrast(it.toArgb(), opaqueSurface.toArgb()) >= minContrast }
+        ?: pickHighContrastForeground(opaqueSurface)
+}
+
+/** Ink for text drawn on a (possibly translucent) card, judged on the color the eye really sees. */
+fun inkOverCard(palette: ResolvedThemePalette, isLightBackdrop: Boolean): Color {
+    val alpha = if (palette.solidCardOpacityEnforced) 1f else palette.cardAlpha
+    val backdrop = if (isLightBackdrop) Color.White else Color.Black
+    return pickHighContrastForeground(palette.cardSurface.copy(alpha = alpha).compositeOver(backdrop))
 }
 
 fun basePaletteForPreset(presetId: ThemePresetId): ResolvedThemePalette = when (presetId) {

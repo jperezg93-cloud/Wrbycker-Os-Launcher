@@ -188,7 +188,7 @@ fun WrbyckerStudioScreen(
                     Icon(
                         imageVector = Icons.Default.Widgets,
                         contentDescription = "Añadir widgets",
-                        tint = palette.secondaryAccent,
+                        tint = palette.secondaryAccentIcon,
                         modifier = Modifier.size(22.dp)
                     )
                 }

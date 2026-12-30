@@ -56,7 +56,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,6 +82,7 @@ import com.wrbycker.os.domain.model.NativeWidgetType
 import com.wrbycker.os.domain.model.WidgetShapeType
 import com.wrbycker.os.engine.IconPipelineEngine
 import com.wrbycker.os.ui.components.WrbyckerAppIcon
+import com.wrbycker.os.ui.components.WrbyckerTextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -647,7 +647,7 @@ fun DesktopAppPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cerrar") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Cerrar") }
         }
     )
 }
@@ -763,7 +763,7 @@ fun FolderEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
 }
@@ -857,7 +857,7 @@ fun FolderOpenDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cerrar") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Cerrar") }
         }
     )
 }
@@ -972,7 +972,7 @@ fun StackManagerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Listo") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Listo") }
         }
     )
 }
@@ -996,14 +996,17 @@ fun ConfirmDeletePageDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
                 modifier = Modifier.testTag("confirm_delete_page_button")
             ) {
                 Text("Eliminar")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
 }

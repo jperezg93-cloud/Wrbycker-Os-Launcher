@@ -38,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +60,7 @@ import com.wrbycker.os.domain.KlotskiLayoutEngine
 import com.wrbycker.os.domain.LauncherViewModel
 import com.wrbycker.os.domain.PoledShieldPolicy
 import com.wrbycker.os.domain.model.IconOverride
+import com.wrbycker.os.ui.components.WrbyckerTextButton
 import com.wrbycker.os.ui.desktop.ConfirmDeletePageDialog
 import com.wrbycker.os.ui.desktop.DesktopActionsBottomSheet
 import com.wrbycker.os.ui.desktop.DesktopAppPickerDialog
@@ -282,11 +282,17 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
         }
     }
 
-    val currentDesktopPageIdx = KlotskiLayoutEngine.desktopPageIndexForPager(pagerState.currentPage, pulseEnabled)
-    val isOnPulsePage = pulseEnabled && pagerState.currentPage == 0
-    val parallaxProgress = if (totalPagerPages > 1) {
-        ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / (totalPagerPages - 1f)) * 2f - 1f
-    } else 0f
+    // Pager position is read lazily (callbacks / draw phase): reading it here would recompose the
+    // whole launcher on every frame of a swipe.
+    fun currentDesktopPageIdx(): Int? =
+        KlotskiLayoutEngine.desktopPageIndexForPager(pagerState.currentPage, pulseEnabled)
+    val parallaxProgress: () -> Float = remember(pagerState, totalPagerPages) {
+        {
+            if (totalPagerPages > 1) {
+                ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / (totalPagerPages - 1f)) * 2f - 1f
+            } else 0f
+        }
+    }
 
     val curvedMargin = PoledShieldPolicy.safeCurvedEdgeMarginDp(state.config.poledConfig.curvedEdgeMarginDp).dp
     var isActivelyResizing by remember { mutableStateOf(false) }
@@ -507,7 +513,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onChangeViewMode = { viewModel.setDrawerViewMode(it) },
                     onLaunchApp = { viewModel.launchApp(it.packageName, it.activityName) },
                     onAddToDesktop = { app ->
-                        viewModel.addAppToDesktop(app, currentDesktopPageIdx ?: 0)
+                        viewModel.addAppToDesktop(app, currentDesktopPageIdx() ?: 0)
                     },
                     onEditIcon = { pkg -> viewModel.setEditingIconPackage(pkg) },
                     onOpenAppInfo = { pkg -> viewModel.appCatalog.openAppInfo(pkg) },
@@ -550,7 +556,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onPickAppToCustomizeIcon = { showIconAppChooser = true },
                     onUpdatePoled = { viewModel.updatePoledConfig(it) },
                     onOpenWidgetPicker = {
-                        pendingTargetDesktopPage = currentDesktopPageIdx ?: 0
+                        pendingTargetDesktopPage = currentDesktopPageIdx() ?: 0
                         viewModel.openStudio(false)
                         viewModel.openWidgetPicker(true)
                     },
@@ -750,7 +756,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     containerColor = state.palette.cardSurface,
                     contentColor = state.palette.onSurface,
                     action = {
-                        TextButton(onClick = { viewModel.clearSnackbar() }) {
+                        WrbyckerTextButton(onClick = { viewModel.clearSnackbar() }) {
                             Text("OK")
                         }
                     }

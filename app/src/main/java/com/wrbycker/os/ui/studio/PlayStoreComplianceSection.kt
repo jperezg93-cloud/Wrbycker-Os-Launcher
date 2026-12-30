@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +46,7 @@ import com.example.R
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.WrbyckerBrand
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
+import com.wrbycker.os.ui.components.WrbyckerTextButton
 
 @Composable
 fun PlayStoreComplianceSection(
@@ -107,7 +107,7 @@ fun PlayStoreComplianceSection(
                     Icon(
                         imageVector = Icons.Default.Home,
                         contentDescription = null,
-                        tint = if (isDefaultLauncher) WrbyckerBrand.Mint else palette.primaryAccent,
+                        tint = if (isDefaultLauncher && palette.isDark) WrbyckerBrand.Mint else palette.primaryAccent,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -311,7 +311,7 @@ fun PlayStoreComplianceSection(
                 }
             },
             dismissButton = {
-                TextButton(
+                WrbyckerTextButton(
                     onClick = {
                         showPrivacyDialog = false
                         onOpenExternalUrl("https://jperezg93-cloud.github.io/Wrbycker/")
@@ -359,7 +359,7 @@ fun PlayStoreComplianceSection(
                 }
             },
             dismissButton = {
-                TextButton(
+                WrbyckerTextButton(
                     onClick = {
                         showMediaDisclosureDialog = false
                         onOpenAppPermissionsSettings()

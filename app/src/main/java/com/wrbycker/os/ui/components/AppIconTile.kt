@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,13 +44,17 @@ fun WrbyckerAppIcon(
     val resolvedShape = shapeForIconType(resolvedShapeType)
     val resolvedScale = (override?.innerScale ?: 1f).coerceIn(0.65f, 1.3f)
 
+    // Already-processed icons are drawn on the first frame instead of flashing their initials
+    val cached = remember(packageName, iconStyle, palette.isDark) {
+        iconPipeline.peekAppIcon(packageName, iconStyle, palette.isDark)
+    }
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = null,
+        initialValue = cached,
         key1 = packageName,
         key2 = iconStyle,
         key3 = palette.isDark
     ) {
-        value = iconPipeline.loadAppIcon(
+        value = cached ?: iconPipeline.loadAppIcon(
             packageName = packageName,
             style = iconStyle,
             onDarkSurface = palette.isDark

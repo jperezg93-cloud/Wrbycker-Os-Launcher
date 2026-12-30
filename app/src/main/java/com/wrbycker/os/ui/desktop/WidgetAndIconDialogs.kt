@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -43,6 +42,7 @@ import com.wrbycker.os.domain.model.IconOverride
 import com.wrbycker.os.domain.model.IconShapeType
 import com.wrbycker.os.domain.model.NativeWidgetType
 import com.wrbycker.os.domain.model.WeatherSnapshot
+import com.wrbycker.os.ui.components.WrbyckerTextButton
 
 @Composable
 fun WidgetPickerDialog(
@@ -177,7 +177,7 @@ fun WidgetPickerDialog(
                                         Text(widget.label, color = palette.onSurface)
                                         Text(
                                             text = if (chosen) "✓ #${selectedStackWidgets.indexOf(widget) + 1}" else "+ Apilar",
-                                            color = if (chosen) palette.primaryAccent else palette.onSurfaceMuted
+                                            color = if (chosen) palette.primaryAccentText else palette.onSurfaceMuted
                                         )
                                     }
                                 }
@@ -247,7 +247,7 @@ fun WidgetPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cerrar") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Cerrar") }
         }
     )
 }
@@ -336,8 +336,8 @@ fun IconCustomizationDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onReset) { Text("Restablecer") }
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                WrbyckerTextButton(onClick = onReset) { Text("Restablecer") }
+                WrbyckerTextButton(onClick = onDismiss) { Text("Cancelar") }
             }
         }
     )
@@ -377,7 +377,7 @@ fun WeatherEditorDialog(
             ) { Text("Guardar") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            WrbyckerTextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
 }

@@ -465,7 +465,7 @@ fun AiStudioSection(
                         Icon(
                             imageVector = Icons.Default.History,
                             contentDescription = null,
-                            tint = palette.secondaryAccent,
+                            tint = palette.secondaryAccentIcon,
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
