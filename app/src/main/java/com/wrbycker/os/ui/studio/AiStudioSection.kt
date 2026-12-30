@@ -3,6 +3,8 @@ package com.wrbycker.os.ui.studio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -231,6 +233,46 @@ fun AiStudioSection(
                             .testTag("byok_save_model_button")
                     ) {
                         Text("Fijar")
+                    }
+                }
+
+                if (state.config.aiConfig.provider.quickModels.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.config.aiConfig.provider.quickModels.forEach { model ->
+                            val selected = state.config.aiConfig.modelId == model
+                            Surface(
+                                onClick = {
+                                    modelDraft = model
+                                    onUpdateModelId(model)
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) palette.primaryAccent else palette.background.copy(alpha = 0.55f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) palette.primaryAccent else palette.borderColor
+                                ),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("quick_model_$model")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(
+                                        text = model,
+                                        color = if (selected) palette.onAccent else palette.onSurface,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

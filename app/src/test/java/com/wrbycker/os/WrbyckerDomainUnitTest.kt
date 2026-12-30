@@ -100,7 +100,7 @@ class WrbyckerDomainUnitTest {
     fun `gemini model id normalization strips models prefix and builds safe v1beta route`() {
         assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("models/gemini-2.5-flash"))
         assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("/models/gemini-2.5-flash:generateContent"))
-        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("   "))
+        assertEquals("gemini-4-hydrogen", AiArtDirectorClient.normalizeGeminiModelId("   "))
         assertEquals(
             "/v1beta/models/gemini-2.5-flash:generateContent",
             AiArtDirectorClient.buildGeminiSafeRoute("models/gemini-2.5-flash")
@@ -221,7 +221,7 @@ class WrbyckerDomainUnitTest {
     fun `ai art director normalizes gemini modelId and builds exact safe route`() {
         assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("models/gemini-2.5-flash"))
         assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("  /models/gemini-2.5-flash:generateContent  "))
-        assertEquals("gemini-2.5-flash", AiArtDirectorClient.normalizeGeminiModelId("   "))
+        assertEquals("gemini-4-hydrogen", AiArtDirectorClient.normalizeGeminiModelId("   "))
         assertEquals("gemini-2.5-pro", AiArtDirectorClient.normalizeGeminiModelId("models/gemini-2.5-pro"))
         assertEquals(
             "/v1beta/models/gemini-2.5-flash:generateContent",

@@ -20,7 +20,7 @@ class JsonBackupCodec {
     fun encodeConfig(config: LauncherConfig): String = configAdapter.toJson(config)
 
     fun decodeConfig(json: String): LauncherConfig? = runCatching {
-        configAdapter.fromJson(json)
+        configAdapter.fromJson(json)?.let { it.copy(aiConfig = it.aiConfig.withoutRetiredDefault()) }
     }.getOrNull()
 
     fun exportBackupJson(config: LauncherConfig, note: String = "wrbycker OS backup"): String {
@@ -38,7 +38,7 @@ class JsonBackupCodec {
             ?: error("Archivo JSON vacío o con formato inválido.")
         require(parsed.schemaVersion >= 1) { "Versión de esquema no soportada." }
         require(parsed.config.desktopPages.isNotEmpty()) { "El respaldo no contiene páginas válidas." }
-        parsed
+        parsed.copy(config = parsed.config.copy(aiConfig = parsed.config.aiConfig.withoutRetiredDefault()))
     }
 
     fun encodeRssCache(payload: RssCachePayload): String = rssAdapter.toJson(payload)
