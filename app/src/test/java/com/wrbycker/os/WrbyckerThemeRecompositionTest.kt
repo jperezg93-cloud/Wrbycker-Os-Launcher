@@ -12,6 +12,8 @@ import com.wrbycker.os.core.theme.buildWrbyckerColorScheme
 import com.wrbycker.os.domain.model.ThemePresetId
 import com.wrbycker.os.domain.model.TypographyMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +76,11 @@ class WrbyckerThemeRecompositionTest {
         val extra = extraReadsWhileRecomposing { content ->
             MaterialTheme(colorScheme = buildWrbyckerColorScheme(palette), content = content)
         }
-        assertEquals(5, extra)
+        // One assertion per line: CI logs only report the failing line
+        assertNotEquals(0, extra)
+        assertTrue(extra >= 5)
+        assertTrue(extra <= 5)
+        val a = buildWrbyckerColorScheme(palette)
+        assertNotEquals(a, buildWrbyckerColorScheme(palette))
     }
 }
