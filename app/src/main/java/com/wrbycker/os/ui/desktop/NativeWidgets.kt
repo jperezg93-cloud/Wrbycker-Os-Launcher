@@ -74,6 +74,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -820,6 +824,8 @@ private fun ChecklistNotesWidget(
     }
 }
 
+private val QuickControlLabels = listOf("Linterna", "Widgets", "Studio")
+
 @Composable
 private fun QuickControlsWidget(
     isTorchOn: Boolean,
@@ -842,11 +848,24 @@ private fun QuickControlsWidget(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            val isWide = maxWidth >= 260.dp
-            val showLabels = maxHeight >= 66.dp
-            val badgeSize = if (isWide) 40.dp else 36.dp
-            val iconSize = if (isWide) 20.dp else 18.dp
+            // Labels show only when the longest one fits whole in the current font and font scale
+            val density = LocalDensity.current
+            val textMeasurer = rememberTextMeasurer()
+            val rowLabelStyle = MaterialTheme.typography.labelMedium
+            val columnLabelStyle = MaterialTheme.typography.labelSmall
+            fun longestLabel(style: TextStyle): Dp = with(density) {
+                QuickControlLabels.maxOf { textMeasurer.measure(it, style, maxLines = 1).size.width }.toDp()
+            }
+            val rowLabelWidth = remember(rowLabelStyle, density) { longestLabel(rowLabelStyle) }
+            val columnLabelWidth = remember(columnLabelStyle, density) { longestLabel(columnLabelStyle) }
+            val hasLabelHeight = maxHeight >= 66.dp
+            val isWide = hasLabelHeight && (maxWidth - 24.dp) / 3 >= 40.dp + 8.dp + 20.dp + rowLabelWidth
             val rowGap = if (isWide) 12.dp else 6.dp
+            val tileWidth = (maxWidth - rowGap * 2) / 3
+            val showLabels = isWide || (hasLabelHeight && tileWidth >= columnLabelWidth + 8.dp)
+            // Keeps the badge round: a narrow tile used to squash it into an oval
+            val badgeSize = if (isWide) 40.dp else (tileWidth - 4.dp).coerceIn(24.dp, if (showLabels) 36.dp else 44.dp)
+            val iconSize = if (isWide || !showLabels) 20.dp else 18.dp
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -855,7 +874,7 @@ private fun QuickControlsWidget(
             ) {
                 QuickControlTile(
                     icon = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                    label = "Linterna",
+                    label = QuickControlLabels[0],
                     contentDescription = "Linterna",
                     iconTint = if (isTorchOn) palette.onAccent else palette.onSurface,
                     badgeColor = if (isTorchOn) palette.primaryAccent else palette.background.copy(alpha = 0.55f),
@@ -871,7 +890,7 @@ private fun QuickControlsWidget(
 
                 QuickControlTile(
                     icon = Icons.Default.Widgets,
-                    label = "Widgets",
+                    label = QuickControlLabels[1],
                     contentDescription = "Añadir widgets",
                     iconTint = palette.onSurface,
                     badgeColor = palette.background.copy(alpha = 0.55f),
@@ -887,7 +906,7 @@ private fun QuickControlsWidget(
 
                 QuickControlTile(
                     icon = Icons.Default.Tune,
-                    label = "Studio",
+                    label = QuickControlLabels[2],
                     contentDescription = "wrbycker studio",
                     iconTint = palette.secondaryAccentIcon,
                     badgeColor = palette.background.copy(alpha = 0.55f),
@@ -961,7 +980,7 @@ private fun QuickControlTile(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 5.dp),
+                    .padding(horizontal = 2.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
             ) {
