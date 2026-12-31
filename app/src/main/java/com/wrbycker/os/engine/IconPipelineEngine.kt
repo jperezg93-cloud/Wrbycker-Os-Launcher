@@ -33,13 +33,13 @@ class IconPipelineEngine(private val context: Context) {
         cache.evictAll()
     }
 
-    suspend fun loadAppIcon(
-        packageName: String,
-        style: IconStyleConfig,
-        onDarkSurface: Boolean
-    ): ImageBitmap? = withContext(Dispatchers.IO) {
+    /** Memory-cache lookup only: safe to call during composition. */
+    fun peekAppIcon(packageName: String, style: IconStyleConfig, onDarkSurface: Boolean): ImageBitmap? =
+        cache.get(cacheKeyFor(packageName, style, onDarkSurface))
+
+    private fun cacheKeyFor(packageName: String, style: IconStyleConfig, onDarkSurface: Boolean): String {
         val override = style.overrides[packageName]
-        val cacheKey = buildString {
+        return buildString {
             append(packageName)
             append("|mono=").append(style.monochromeMode)
             append("|out=").append(style.outlineWhiteMode)
@@ -48,6 +48,15 @@ class IconPipelineEngine(private val context: Context) {
             append("|photo=").append(override?.customPhotoUri.orEmpty())
             append("|scale=").append((override?.innerScale ?: style.iconScale).toString())
         }
+    }
+
+    suspend fun loadAppIcon(
+        packageName: String,
+        style: IconStyleConfig,
+        onDarkSurface: Boolean
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val override = style.overrides[packageName]
+        val cacheKey = cacheKeyFor(packageName, style, onDarkSurface)
         cache.get(cacheKey)?.let { return@withContext it }
 
         val rawBitmap = loadRawBitmap(
@@ -65,6 +74,7 @@ class IconPipelineEngine(private val context: Context) {
             else -> rawBitmap
         }
         val imageBitmap = processed.asImageBitmap()
+        imageBitmap.prepareToDraw()
         cache.put(cacheKey, imageBitmap)
         imageBitmap
     }
@@ -111,7 +121,10 @@ class IconPipelineEngine(private val context: Context) {
     private fun loadFromIconPack(packPackage: String, targetPackage: String): Drawable? {
         return runCatching {
             val packRes = context.packageManager.getResourcesForApplication(packPackage)
-            val mapping = packMapCache.getOrPut(packPackage) { parseIconPackAppFilter(packRes, packPackage) }
+            // Many icons load in parallel on IO: parse each pack once and never mutate the map concurrently
+            val mapping = synchronized(packMapCache) {
+                packMapCache.getOrPut(packPackage) { parseIconPackAppFilter(packRes, packPackage) }
+            }
             val launchComponent = runCatching {
                 context.packageManager.getLaunchIntentForPackage(targetPackage)?.component
             }.getOrNull()

@@ -68,6 +68,7 @@ import com.wrbycker.os.core.theme.WrbyckerCardContainer
 import com.wrbycker.os.domain.LauncherUiState
 import com.wrbycker.os.engine.IconPipelineEngine
 import com.wrbycker.os.ui.components.WrbyckerAppIcon
+import com.wrbycker.os.ui.components.rememberWallClock
 import java.util.Calendar
 
 @Composable
@@ -85,8 +86,9 @@ fun WrbyckerPulsePanel(
     val palette = LocalWrbyckerPalette.current
     val adaptiveInk = LocalAdaptiveWallpaperInk.current
     var searchQuery by remember { mutableStateOf("") }
-    val greeting = remember {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val nowMs by rememberWallClock(periodMs = 60_000L)
+    val hour = Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
+    val greeting = remember(hour) {
         when {
             hour < 12 -> "Buenos días"
             hour < 19 -> "Buenas tardes"
@@ -196,7 +198,7 @@ fun WrbyckerPulsePanel(
                         Icon(
                             imageVector = Icons.Default.Explore,
                             contentDescription = "Abrir Google Discover",
-                            tint = palette.secondaryAccent,
+                            tint = palette.secondaryAccentIcon,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
@@ -325,7 +327,7 @@ fun WrbyckerPulsePanel(
                                     Text(
                                         text = headline.source.uppercase(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = palette.secondaryAccent,
+                                        color = palette.secondaryAccentText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -466,7 +468,7 @@ private fun TelemetryChip(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = palette.secondaryAccent,
+            tint = palette.secondaryAccentIcon,
             modifier = Modifier.size(18.dp)
         )
         Column {

@@ -71,9 +71,25 @@ enum class DrawerViewMode(val label: String) {
     AZ_GRID("A–Z")
 }
 
-enum class AiProvider(val label: String, val defaultModel: String) {
-    GEMINI("Gemini API", "gemini-2.5-flash"),
-    OPENROUTER("OpenRouter", "google/gemini-2.5-flash")
+enum class AiProvider(
+    val label: String,
+    val defaultModel: String,
+    /** One-tap model choices offered in Studio; any other id can still be typed. */
+    val quickModels: List<String> = emptyList(),
+    /** Former defaults that providers no longer serve; saved configs move to [defaultModel]. */
+    val retiredDefaults: Set<String> = emptySet()
+) {
+    GEMINI(
+        label = "Gemini API",
+        defaultModel = "gemini-4-hydrogen",
+        quickModels = listOf("gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"),
+        retiredDefaults = setOf("gemini-2.5-flash")
+    ),
+    OPENROUTER(
+        label = "OpenRouter",
+        defaultModel = "google/gemini-4-hydrogen",
+        retiredDefaults = setOf("google/gemini-2.5-flash")
+    )
 }
 
 enum class NativeWidgetType(val label: String, val defaultCols: Int, val defaultRows: Int) {
@@ -143,7 +159,9 @@ data class DockConfig(
     val style: DockStyle = DockStyle.CRYSTAL,
     val slots: List<DockSlot> = emptyList(),
     val showSearchBar: Boolean = true,
-    val showSwipeIndicators: Boolean = true
+    val showSwipeIndicators: Boolean = true,
+    /** True once the person picks the dock apps: an empty or shorter dock is then their choice. */
+    val customized: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -213,7 +231,10 @@ data class AppCategory(
 data class AiProviderConfig(
     val provider: AiProvider = AiProvider.GEMINI,
     val modelId: String = AiProvider.GEMINI.defaultModel
-)
+) {
+    fun withoutRetiredDefault(): AiProviderConfig =
+        if (modelId in provider.retiredDefaults) copy(modelId = provider.defaultModel) else this
+}
 
 @JsonClass(generateAdapter = true)
 data class LauncherConfig(

@@ -526,20 +526,20 @@ class WrbyckerRobolectricTest {
 
     @Test
     fun `tanda2 strict json payloads pixel silkscreen enforcement 5-item history revert and appfilter parser work`() {
-        // 1. Gemini & OpenRouter payloads enforce strict JSON + bounded maxOutputTokens
+        // 1. Gemini & OpenRouter payloads enforce strict JSON + a cap that leaves room for thinking
         val geminiPayload = AiArtDirectorClient.buildGeminiPayload(
             prompt = AiArtDirectorClient.buildCompactThemePrompt("pixel retro oscuro")
         )
         val genCfg = geminiPayload.getJSONObject("generationConfig")
         assertEquals("application/json", genCfg.getString("responseMimeType"))
-        assertTrue(genCfg.getInt("maxOutputTokens") in 1..512)
+        assertTrue(genCfg.getInt("maxOutputTokens") >= 8_192)
 
         val openRouterPayload = AiArtDirectorClient.buildOpenRouterPayload(
             modelId = "google/gemini-2.5-flash",
             prompt = AiArtDirectorClient.buildCompactThemePrompt("pixel retro oscuro")
         )
         assertEquals("json_object", openRouterPayload.getJSONObject("response_format").getString("type"))
-        assertTrue(openRouterPayload.getInt("max_tokens") in 1..512)
+        assertTrue(openRouterPayload.getInt("max_tokens") >= 8_192)
 
         // 2. Pixel prompt forces SILKSCREEN font, PIXEL_GRID backdrop, and straight corners (<= 4dp)
         val rawPixelJson = """

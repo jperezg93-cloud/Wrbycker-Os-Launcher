@@ -38,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,15 +56,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wrbycker.os.core.theme.SystemBarsLuminanceEffect
 import com.wrbycker.os.core.theme.WrbyckerBackdrop
 import com.wrbycker.os.core.theme.WrbyckerTheme
+import com.wrbycker.os.domain.DockEditPolicy
 import com.wrbycker.os.domain.KlotskiLayoutEngine
 import com.wrbycker.os.domain.LauncherViewModel
 import com.wrbycker.os.domain.PoledShieldPolicy
 import com.wrbycker.os.domain.model.IconOverride
+import com.wrbycker.os.ui.components.WrbyckerTextButton
 import com.wrbycker.os.ui.desktop.ConfirmDeletePageDialog
 import com.wrbycker.os.ui.desktop.DesktopActionsBottomSheet
 import com.wrbycker.os.ui.desktop.DesktopAppPickerDialog
 import com.wrbycker.os.ui.desktop.DesktopEditToolbar
 import com.wrbycker.os.ui.desktop.DockAndThumbSearchArea
+import com.wrbycker.os.ui.desktop.DockEditorDialog
 import com.wrbycker.os.ui.desktop.FolderEditorDialog
 import com.wrbycker.os.ui.desktop.FolderOpenDialog
 import com.wrbycker.os.ui.desktop.IconCustomizationDialog
@@ -85,6 +87,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
     val context = LocalContext.current
 
     var showIconAppChooser by remember { mutableStateOf(false) }
+    var showDockEditor by remember { mutableStateOf(false) }
 
     // Never allow Back button to exit the home launcher activity
     BackHandler(enabled = true) {
@@ -96,6 +99,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
             state.folderEditorTarget != null -> viewModel.closeFolderEditor()
             state.stackEditorTarget != null -> viewModel.closeStackEditor()
             state.editingIconPackage != null -> viewModel.setEditingIconPackage(null)
+            showDockEditor -> showDockEditor = false
             state.isWeatherEditorOpen -> viewModel.openWeatherEditor(false)
             state.isWidgetPickerOpen -> viewModel.openWidgetPicker(false)
             state.activeFolderId != null -> viewModel.openFolder(null)
@@ -282,11 +286,17 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
         }
     }
 
-    val currentDesktopPageIdx = KlotskiLayoutEngine.desktopPageIndexForPager(pagerState.currentPage, pulseEnabled)
-    val isOnPulsePage = pulseEnabled && pagerState.currentPage == 0
-    val parallaxProgress = if (totalPagerPages > 1) {
-        ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / (totalPagerPages - 1f)) * 2f - 1f
-    } else 0f
+    // Pager position is read lazily (callbacks / draw phase): reading it here would recompose the
+    // whole launcher on every frame of a swipe.
+    fun currentDesktopPageIdx(): Int? =
+        KlotskiLayoutEngine.desktopPageIndexForPager(pagerState.currentPage, pulseEnabled)
+    val parallaxProgress: () -> Float = remember(pagerState, totalPagerPages) {
+        {
+            if (totalPagerPages > 1) {
+                ((pagerState.currentPage + pagerState.currentPageOffsetFraction) / (totalPagerPages - 1f)) * 2f - 1f
+            } else 0f
+        }
+    }
 
     val curvedMargin = PoledShieldPolicy.safeCurvedEdgeMarginDp(state.config.poledConfig.curvedEdgeMarginDp).dp
     var isActivelyResizing by remember { mutableStateOf(false) }
@@ -486,7 +496,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                             state = state,
                             iconPipeline = viewModel.iconPipeline,
                             onLaunchApp = { pkg, act -> viewModel.launchApp(pkg, act) },
-                            onEditIcon = { pkg -> viewModel.setEditingIconPackage(pkg) },
+                            onEditDock = { showDockEditor = true },
                             onOpenDrawer = { viewModel.openDrawer(true) },
                             onWebSearch = { viewModel.appCatalog.openWebSearch(it) }
                         )
@@ -507,7 +517,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onChangeViewMode = { viewModel.setDrawerViewMode(it) },
                     onLaunchApp = { viewModel.launchApp(it.packageName, it.activityName) },
                     onAddToDesktop = { app ->
-                        viewModel.addAppToDesktop(app, currentDesktopPageIdx ?: 0)
+                        viewModel.addAppToDesktop(app, currentDesktopPageIdx() ?: 0)
                     },
                     onEditIcon = { pkg -> viewModel.setEditingIconPackage(pkg) },
                     onOpenAppInfo = { pkg -> viewModel.appCatalog.openAppInfo(pkg) },
@@ -543,6 +553,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onRemoveDesktopPage = { viewModel.removeLastDesktopPage() },
                     onSetDockStyle = { viewModel.setDockStyle(it) },
                     onSetDockSlotCount = { viewModel.setDockSlotCount(it) },
+                    onEditDockApps = { showDockEditor = true },
                     onSetShowSearchBar = { viewModel.setShowSearchBar(it) },
                     onSetShowSwipeIndicators = { viewModel.setShowSwipeIndicators(it) },
                     onUpdateIconStyle = { viewModel.updateIconStyle(it) },
@@ -550,7 +561,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     onPickAppToCustomizeIcon = { showIconAppChooser = true },
                     onUpdatePoled = { viewModel.updatePoledConfig(it) },
                     onOpenWidgetPicker = {
-                        pendingTargetDesktopPage = currentDesktopPageIdx ?: 0
+                        pendingTargetDesktopPage = currentDesktopPageIdx() ?: 0
                         viewModel.openStudio(false)
                         viewModel.openWidgetPicker(true)
                     },
@@ -694,6 +705,21 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                 )
             }
 
+            if (showDockEditor) {
+                DockEditorDialog(
+                    state = state,
+                    iconPipeline = viewModel.iconPipeline,
+                    onSetApp = { position, pkg -> viewModel.editDock { DockEditPolicy.setApp(it, position, pkg) } },
+                    onSetSwipeUpApp = { position, pkg ->
+                        viewModel.editDock { DockEditPolicy.setSwipeUpApp(it, position, pkg) }
+                    },
+                    onRemoveApp = { position -> viewModel.editDock { DockEditPolicy.removeApp(it, position) } },
+                    onMoveEarlier = { position -> viewModel.editDock { DockEditPolicy.moveEarlier(it, position) } },
+                    onEditIcon = { pkg -> viewModel.setEditingIconPackage(pkg) },
+                    onDismiss = { showDockEditor = false }
+                )
+            }
+
             // Per-App Icon Customization Dialog
             state.editingIconPackage?.let { pkg ->
                 val app = state.installedApps.find { it.packageName == pkg }
@@ -750,7 +776,7 @@ fun WrbyckerOsApp(viewModel: LauncherViewModel) {
                     containerColor = state.palette.cardSurface,
                     contentColor = state.palette.onSurface,
                     action = {
-                        TextButton(onClick = { viewModel.clearSnackbar() }) {
+                        WrbyckerTextButton(onClick = { viewModel.clearSnackbar() }) {
                             Text("OK")
                         }
                     }

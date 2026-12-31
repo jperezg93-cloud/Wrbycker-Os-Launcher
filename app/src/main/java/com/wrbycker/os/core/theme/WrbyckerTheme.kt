@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -12,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -163,6 +165,13 @@ fun buildWrbyckerTypography(
             fontSize = 22.sp,
             lineHeight = 28.sp
         ),
+        // Material dialogs take their title from headlineSmall
+        headlineSmall = TextStyle(
+            fontFamily = displayFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp
+        ),
         titleMedium = TextStyle(
             fontFamily = displayFont,
             fontWeight = FontWeight.SemiBold,
@@ -187,6 +196,12 @@ fun buildWrbyckerTypography(
             fontSize = 13.sp,
             lineHeight = 19.sp
         ),
+        bodySmall = TextStyle(
+            fontFamily = bodyFont,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        ),
         labelLarge = TextStyle(
             fontFamily = displayFont,
             fontWeight = FontWeight.SemiBold,
@@ -202,8 +217,8 @@ fun buildWrbyckerTypography(
         labelSmall = TextStyle(
             fontFamily = labelFont,
             fontWeight = FontWeight.Medium,
-            fontSize = 10.sp,
-            lineHeight = 14.sp
+            fontSize = 11.sp,
+            lineHeight = 15.sp
         )
     )
 }
@@ -240,6 +255,34 @@ fun SystemBarsLuminanceEffect(
     }
 }
 
+fun buildWrbyckerColorScheme(palette: ResolvedThemePalette): ColorScheme {
+    // Destructive actions stay inside the official palette (no red), in a tone that reads as text.
+    val error = legibleAccent(WrbyckerBrand.Violet, palette.cardSurface, MIN_TEXT_CONTRAST)
+    val base = if (palette.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = palette.primaryAccent,
+        onPrimary = palette.onAccent,
+        secondary = palette.secondaryAccent,
+        onSecondary = pickHighContrastForeground(palette.secondaryAccent),
+        tertiary = WrbyckerBrand.Mint,
+        background = palette.background,
+        onBackground = palette.onBackground,
+        surface = palette.cardSurface,
+        onSurface = palette.onSurface,
+        surfaceVariant = palette.glassSurface,
+        onSurfaceVariant = palette.onSurfaceMuted,
+        // Dialogs and menus use these containers; without them Material paints its default gray-violet
+        surfaceContainerLowest = palette.cardSurface,
+        surfaceContainerLow = palette.cardSurface,
+        surfaceContainer = palette.cardSurface,
+        surfaceContainerHigh = palette.cardSurface,
+        surfaceContainerHighest = palette.cardSurface,
+        outline = palette.borderColor,
+        error = error,
+        onError = pickHighContrastForeground(error)
+    )
+}
+
 @Composable
 fun WrbyckerTheme(
     palette: ResolvedThemePalette,
@@ -248,46 +291,19 @@ fun WrbyckerTheme(
     adaptiveInk: AdaptiveWallpaperInk = WallpaperLuminanceAnalyzer.fromPalette(palette),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (palette.isDark) {
-        darkColorScheme(
-            primary = palette.primaryAccent,
-            onPrimary = palette.onAccent,
-            secondary = palette.secondaryAccent,
-            onSecondary = pickHighContrastForeground(palette.secondaryAccent),
-            tertiary = WrbyckerBrand.Mint,
-            background = palette.background,
-            onBackground = palette.onBackground,
-            surface = palette.cardSurface,
-            onSurface = palette.onSurface,
-            surfaceVariant = palette.glassSurface,
-            onSurfaceVariant = palette.onSurfaceMuted,
-            outline = palette.borderColor,
-            error = WrbyckerBrand.Violet
-        )
-    } else {
-        lightColorScheme(
-            primary = palette.primaryAccent,
-            onPrimary = palette.onAccent,
-            secondary = palette.secondaryAccent,
-            onSecondary = pickHighContrastForeground(palette.secondaryAccent),
-            tertiary = WrbyckerBrand.Mint,
-            background = palette.background,
-            onBackground = palette.onBackground,
-            surface = palette.cardSurface,
-            onSurface = palette.onSurface,
-            surfaceVariant = palette.glassSurface,
-            onSurfaceVariant = palette.onSurfaceMuted,
-            outline = palette.borderColor,
-            error = WrbyckerBrand.Violet
+    // Rebuilt only when their inputs change, not on every recomposition
+    val colorScheme = remember(palette) { buildWrbyckerColorScheme(palette) }
+    val typography = remember(typographyMode, fontOverride) {
+        buildWrbyckerTypography(typographyMode, fontOverride)
+    }
+    val dynamicShapes = remember(palette.cardCornerRadiusDp) {
+        val radius = palette.cardCornerRadiusDp.coerceIn(0, 28)
+        Shapes(
+            small = RoundedCornerShape((radius * 0.6f).toInt().dp),
+            medium = RoundedCornerShape(radius.dp),
+            large = RoundedCornerShape((radius + 6).coerceAtMost(28).dp)
         )
     }
-
-    val radius = palette.cardCornerRadiusDp.coerceIn(0, 28)
-    val dynamicShapes = Shapes(
-        small = RoundedCornerShape((radius * 0.6f).toInt().dp),
-        medium = RoundedCornerShape(radius.dp),
-        large = RoundedCornerShape((radius + 6).coerceAtMost(28).dp)
-    )
 
     CompositionLocalProvider(
         LocalWrbyckerPalette provides palette,
@@ -295,7 +311,7 @@ fun WrbyckerTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildWrbyckerTypography(typographyMode, fontOverride),
+            typography = typography,
             shapes = dynamicShapes,
             content = content
         )

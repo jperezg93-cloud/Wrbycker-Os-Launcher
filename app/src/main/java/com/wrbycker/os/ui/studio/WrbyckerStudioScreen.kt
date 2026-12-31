@@ -116,6 +116,7 @@ fun WrbyckerStudioScreen(
     onSetGridRows: (Int) -> Unit,
     onSetDockStyle: (DockStyle) -> Unit,
     onSetDockSlotCount: (Int) -> Unit,
+    onEditDockApps: () -> Unit,
     onSetShowSearchBar: (Boolean) -> Unit,
     onSetShowSwipeIndicators: (Boolean) -> Unit,
     onAddDesktopPage: () -> Unit,
@@ -188,7 +189,7 @@ fun WrbyckerStudioScreen(
                     Icon(
                         imageVector = Icons.Default.Widgets,
                         contentDescription = "Añadir widgets",
-                        tint = palette.secondaryAccent,
+                        tint = palette.secondaryAccentIcon,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -280,6 +281,7 @@ fun WrbyckerStudioScreen(
                             onSetGridRows = onSetGridRows,
                             onSetDockStyle = onSetDockStyle,
                             onSetDockSlotCount = onSetDockSlotCount,
+                            onEditDockApps = onEditDockApps,
                             onSetShowSearchBar = onSetShowSearchBar,
                             onSetShowSwipeIndicators = onSetShowSwipeIndicators,
                             onAddDesktopPage = onAddDesktopPage,
@@ -580,6 +582,7 @@ private fun DesignAndIconsSection(
     onSetGridRows: (Int) -> Unit,
     onSetDockStyle: (DockStyle) -> Unit,
     onSetDockSlotCount: (Int) -> Unit,
+    onEditDockApps: () -> Unit,
     onSetShowSearchBar: (Boolean) -> Unit,
     onSetShowSwipeIndicators: (Boolean) -> Unit,
     onAddDesktopPage: () -> Unit,
@@ -910,13 +913,24 @@ private fun DesignAndIconsSection(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "$count apps",
+                                    text = "Hasta $count",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (active) palette.onAccent else palette.onSurface
                                 )
                             }
                         }
                     }
+                }
+                OutlinedButton(
+                    onClick = onEditDockApps,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = outlinedContentColor),
+                    border = outlinedBorder,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("design_edit_dock_apps_button")
+                ) {
+                    Text("Elegir o quitar apps del dock", textAlign = TextAlign.Center)
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(DockStyle.entries) { style ->
@@ -996,7 +1010,7 @@ private fun DesignAndIconsSection(
                     ) {
                         Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Quitar página", maxLines = 1)
+                        Text("Quitar página", maxLines = 2, textAlign = TextAlign.Center)
                     }
                     Button(
                         onClick = onAddDesktopPage,
@@ -1008,7 +1022,7 @@ private fun DesignAndIconsSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Añadir página", maxLines = 1)
+                        Text("Añadir página", maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
 

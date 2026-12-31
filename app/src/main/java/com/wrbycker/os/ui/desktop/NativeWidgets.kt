@@ -59,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,6 +74,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -83,10 +86,11 @@ import com.wrbycker.os.core.theme.LocalAdaptiveWallpaperInk
 import com.wrbycker.os.core.theme.LocalWrbyckerPalette
 import com.wrbycker.os.core.theme.SilkscreenDotFontFamily
 import com.wrbycker.os.core.theme.WrbyckerCardContainer
+import com.wrbycker.os.core.theme.inkOverCard
 import com.wrbycker.os.domain.LauncherUiState
 import com.wrbycker.os.domain.model.NativeWidgetType
 import com.wrbycker.os.engine.AppWidgetHostBridge
-import kotlinx.coroutines.delay
+import com.wrbycker.os.ui.components.rememberWallClock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -265,11 +269,10 @@ private fun AtAGlanceWidget(
 ) {
     val palette = LocalWrbyckerPalette.current
     val adaptiveInk = LocalAdaptiveWallpaperInk.current
-    val isTranslucentCard = !palette.solidCardOpacityEnforced && palette.cardAlpha < 0.94f
-    val primaryInk = if (isTranslucentCard && adaptiveInk.isLightBackdrop) adaptiveInk.headerInk else palette.onSurface
-    val dateLabel = remember {
-        SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("es-MX")).format(Date()).replaceFirstChar { it.uppercase() }
-    }
+    val primaryInk = inkOverCard(palette, adaptiveInk.isLightBackdrop)
+    val nowMs by rememberWallClock(periodMs = 60_000L)
+    val dateFormat = remember { SimpleDateFormat("EEE, d MMM", Locale.forLanguageTag("es-MX")) }
+    val dateLabel = dateFormat.format(Date(nowMs)).replaceFirstChar { it.uppercase() }
     val weather = state.config.manualWeather
 
     WrbyckerCardContainer(
@@ -333,7 +336,7 @@ private fun AtAGlanceWidget(
                         Icon(
                             imageVector = if (state.telemetry.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryStd,
                             contentDescription = "Batería",
-                            tint = palette.secondaryAccent,
+                            tint = palette.secondaryAccentIcon,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
@@ -355,7 +358,7 @@ private fun AtAGlanceWidget(
                 Icon(
                     imageVector = Icons.Default.CalendarToday,
                     contentDescription = "Calendario",
-                    tint = palette.secondaryAccent,
+                    tint = palette.secondaryAccentIcon,
                     modifier = Modifier.size(14.dp)
                 )
                 val eventText = when {
@@ -426,7 +429,7 @@ private fun NeuralCoreWidget(
                     Text(
                         text = if (deepFocusActive) "ON" else "120HZ",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (deepFocusActive) palette.secondaryAccent else palette.onSurfaceMuted,
+                        color = if (deepFocusActive) palette.secondaryAccentText else palette.onSurfaceMuted,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(palette.background.copy(alpha = 0.55f))
@@ -629,20 +632,16 @@ private fun ClockMatrixWidget(
 ) {
     val palette = LocalWrbyckerPalette.current
     val adaptiveInk = LocalAdaptiveWallpaperInk.current
-    val useAdaptiveOverLight = !palette.solidCardOpacityEnforced && palette.cardAlpha < 0.94f && adaptiveInk.isLightBackdrop
-    val clockPrimaryInk = if (useAdaptiveOverLight) adaptiveInk.clockInk else palette.onSurface
-    val clockMutedInk = if (useAdaptiveOverLight) adaptiveInk.clockSecondaryInk else palette.onSurfaceMuted
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
+    val clockPrimaryInk = inkOverCard(palette, adaptiveInk.isLightBackdrop)
+    val clockMutedInk = palette.onSurfaceMuted
+    val nowMs by rememberWallClock(periodMs = 1_000L)
+    val hourMinFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val secondsFormat = remember { SimpleDateFormat("ss", Locale.getDefault()) }
+    val dayFormat = remember { SimpleDateFormat("dd · MM", Locale.getDefault()) }
     val date = Date(nowMs)
-    val hourMin = SimpleDateFormat("HH:mm", Locale.getDefault()).format(date)
-    val secs = SimpleDateFormat("ss", Locale.getDefault()).format(date)
-    val dayStr = SimpleDateFormat("dd · MM", Locale.getDefault()).format(date)
+    val hourMin = hourMinFormat.format(date)
+    val secs = secondsFormat.format(date)
+    val dayStr = dayFormat.format(date)
 
     WrbyckerCardContainer(
         shape = widgetShape ?: RoundedCornerShape(28.dp),
@@ -695,7 +694,7 @@ private fun ClockMatrixWidget(
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (palette.isDark && !useAdaptiveOverLight) palette.secondaryAccent else palette.primaryAccent
+                        color = if (palette.isDark) palette.secondaryAccentText else palette.primaryAccentText
                     )
                 }
             }
@@ -798,7 +797,7 @@ private fun ChecklistNotesWidget(
                         Icon(
                             imageVector = if (note.done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                             contentDescription = "Marcar nota",
-                            tint = if (note.done) palette.secondaryAccent else palette.onSurfaceMuted,
+                            tint = if (note.done) palette.secondaryAccentIcon else palette.onSurfaceMuted,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -825,6 +824,8 @@ private fun ChecklistNotesWidget(
     }
 }
 
+private val QuickControlLabels = listOf("Linterna", "Widgets", "Studio")
+
 @Composable
 private fun QuickControlsWidget(
     isTorchOn: Boolean,
@@ -847,11 +848,24 @@ private fun QuickControlsWidget(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            val isWide = maxWidth >= 260.dp
-            val showLabels = maxHeight >= 66.dp
-            val badgeSize = if (isWide) 40.dp else 36.dp
-            val iconSize = if (isWide) 20.dp else 18.dp
+            // Labels show only when the longest one fits whole in the current font and font scale
+            val density = LocalDensity.current
+            val textMeasurer = rememberTextMeasurer()
+            val rowLabelStyle = MaterialTheme.typography.labelMedium
+            val columnLabelStyle = MaterialTheme.typography.labelSmall
+            fun longestLabel(style: TextStyle): Dp = with(density) {
+                QuickControlLabels.maxOf { textMeasurer.measure(it, style, maxLines = 1).size.width }.toDp()
+            }
+            val rowLabelWidth = remember(rowLabelStyle, density) { longestLabel(rowLabelStyle) }
+            val columnLabelWidth = remember(columnLabelStyle, density) { longestLabel(columnLabelStyle) }
+            val hasLabelHeight = maxHeight >= 66.dp
+            val isWide = hasLabelHeight && (maxWidth - 24.dp) / 3 >= 40.dp + 8.dp + 20.dp + rowLabelWidth
             val rowGap = if (isWide) 12.dp else 6.dp
+            val tileWidth = (maxWidth - rowGap * 2) / 3
+            val showLabels = isWide || (hasLabelHeight && tileWidth >= columnLabelWidth + 8.dp)
+            // Keeps the badge round: a narrow tile used to squash it into an oval
+            val badgeSize = if (isWide) 40.dp else (tileWidth - 4.dp).coerceIn(24.dp, if (showLabels) 36.dp else 44.dp)
+            val iconSize = if (isWide || !showLabels) 20.dp else 18.dp
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -860,7 +874,7 @@ private fun QuickControlsWidget(
             ) {
                 QuickControlTile(
                     icon = if (isTorchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
-                    label = "Linterna",
+                    label = QuickControlLabels[0],
                     contentDescription = "Linterna",
                     iconTint = if (isTorchOn) palette.onAccent else palette.onSurface,
                     badgeColor = if (isTorchOn) palette.primaryAccent else palette.background.copy(alpha = 0.55f),
@@ -876,7 +890,7 @@ private fun QuickControlsWidget(
 
                 QuickControlTile(
                     icon = Icons.Default.Widgets,
-                    label = "Widgets",
+                    label = QuickControlLabels[1],
                     contentDescription = "Añadir widgets",
                     iconTint = palette.onSurface,
                     badgeColor = palette.background.copy(alpha = 0.55f),
@@ -892,9 +906,9 @@ private fun QuickControlsWidget(
 
                 QuickControlTile(
                     icon = Icons.Default.Tune,
-                    label = "Studio",
+                    label = QuickControlLabels[2],
                     contentDescription = "wrbycker studio",
-                    iconTint = palette.secondaryAccent,
+                    iconTint = palette.secondaryAccentIcon,
                     badgeColor = palette.background.copy(alpha = 0.55f),
                     badgeSize = badgeSize,
                     iconSize = iconSize,
@@ -966,7 +980,7 @@ private fun QuickControlTile(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 5.dp),
+                    .padding(horizontal = 2.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
             ) {
@@ -1050,7 +1064,7 @@ private fun WeatherCardWidget(
                 Text(
                     text = weather.condition,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = palette.secondaryAccent,
+                    color = palette.secondaryAccentText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1108,7 +1122,7 @@ private fun TelemetryHudWidget(
                     Icon(
                         imageVector = if (t.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryStd,
                         contentDescription = "Batería",
-                        tint = palette.secondaryAccent,
+                        tint = palette.secondaryAccentIcon,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
@@ -1175,7 +1189,7 @@ private fun TelemetryHudWidget(
                     Icon(
                         imageVector = Icons.Default.DeviceThermostat,
                         contentDescription = "Temperatura",
-                        tint = palette.secondaryAccent,
+                        tint = palette.secondaryAccentIcon,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(

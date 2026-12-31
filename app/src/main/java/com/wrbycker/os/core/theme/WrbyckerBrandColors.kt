@@ -2,6 +2,7 @@ package com.wrbycker.os.core.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import com.wrbycker.os.domain.model.CustomBackdropPattern
@@ -55,7 +56,18 @@ data class ResolvedThemePalette(
     val solidCardOpacityEnforced: Boolean,
     val cardCornerRadiusDp: Int = 22,
     val cardBorderWidthDp: Float = 1f
-)
+) {
+    /** Accent variants that stay legible as text (4.5:1) or icons (3:1) over [cardSurface]. */
+    val primaryAccentText: Color = legibleAccent(primaryAccent, cardSurface, MIN_TEXT_CONTRAST)
+    val secondaryAccentText: Color = legibleAccent(secondaryAccent, cardSurface, MIN_TEXT_CONTRAST)
+    val secondaryAccentIcon: Color = legibleAccent(secondaryAccent, cardSurface, MIN_ICON_CONTRAST)
+
+    val isPureBlackBackdrop: Boolean
+        get() = background == WrbyckerBrand.PureBlack && backgroundSecondary == WrbyckerBrand.PureBlack
+}
+
+const val MIN_TEXT_CONTRAST = 4.5
+const val MIN_ICON_CONTRAST = 3.0
 
 data class CuratedSwatch(
     val name: String,
@@ -97,6 +109,24 @@ fun pickHighContrastForeground(background: Color): Color {
     return if (lightContrast >= darkContrast) WrbyckerBrand.Porcelain else WrbyckerBrand.PoledDeep
 }
 
+/**
+ * Keeps [accent] when it already meets [minContrast] over [surface]; otherwise returns the first
+ * official brand color that does (violet, pleca, mint), and plain high-contrast ink as last resort.
+ */
+fun legibleAccent(accent: Color, surface: Color, minContrast: Double): Color {
+    val opaqueSurface = surface.copy(alpha = 1f)
+    return listOf(accent, WrbyckerBrand.Violet, WrbyckerBrand.Pleca, WrbyckerBrand.Mint)
+        .firstOrNull { ColorUtils.calculateContrast(it.toArgb(), opaqueSurface.toArgb()) >= minContrast }
+        ?: pickHighContrastForeground(opaqueSurface)
+}
+
+/** Ink for text drawn on a (possibly translucent) card, judged on the color the eye really sees. */
+fun inkOverCard(palette: ResolvedThemePalette, isLightBackdrop: Boolean): Color {
+    val alpha = if (palette.solidCardOpacityEnforced) 1f else palette.cardAlpha
+    val backdrop = if (isLightBackdrop) Color.White else Color.Black
+    return pickHighContrastForeground(palette.cardSurface.copy(alpha = alpha).compositeOver(backdrop))
+}
+
 fun basePaletteForPreset(presetId: ThemePresetId): ResolvedThemePalette = when (presetId) {
     ThemePresetId.PORCELAIN_GLASS -> ResolvedThemePalette(
         presetId = presetId,
@@ -121,8 +151,9 @@ fun basePaletteForPreset(presetId: ThemePresetId): ResolvedThemePalette = when (
 
     ThemePresetId.WRBYCKER_AMOLED -> ResolvedThemePalette(
         presetId = presetId,
+        // Pure #000000 end to end: on pOLED those pixels are off
         background = WrbyckerBrand.PureBlack,
-        backgroundSecondary = WrbyckerBrand.PoledDeep,
+        backgroundSecondary = WrbyckerBrand.PureBlack,
         cardSurface = Color(0xFF0F1322),
         cardAlpha = 1f,
         glassSurface = Color(0xE60E1220),
@@ -251,14 +282,16 @@ fun resolveThemePalette(
         CustomBackdropPattern.SUBTLE_GRADIENT -> BackdropPattern.SUBTLE_GRADIENT
         null -> base.pattern
     }
-    val resolvedBgSecondary = if (custom.backgroundHex != null) {
+    val resolvedBgSecondary = if (bg == WrbyckerBrand.PureBlack && base.backgroundSecondary == bg) {
+        WrbyckerBrand.PureBlack
+    } else if (custom.backgroundHex != null) {
         val blendTarget = if (isDarkBg) Color(0xFF14192B) else Color(0xFFE9ECF6)
         Color(ColorUtils.blendARGB(bg.toArgb(), blendTarget.toArgb(), 0.25f))
     } else {
         base.backgroundSecondary
     }
     val resolvedRadius = (custom.cardCornerRadiusDp ?: base.cardCornerRadiusDp).coerceIn(0, 28)
-    val resolvedBorderWidth = (custom.cardBorderWidthDp ?: base.cardBorderWidthDp).coerceIn(0.5f, 3f)
+    val resolvedBorderWidth = (custom.cardBorderWidthDp ?: base.cardBorderWidthDp).coerceIn(0f, 3f)
 
     return base.copy(
         background = bg,

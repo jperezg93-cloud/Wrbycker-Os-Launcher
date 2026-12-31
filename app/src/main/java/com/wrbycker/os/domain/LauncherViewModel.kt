@@ -28,6 +28,7 @@ import com.wrbycker.os.domain.model.ContrastAuditReport
 import com.wrbycker.os.domain.model.CustomThemeSpec
 import com.wrbycker.os.domain.model.DesktopItemKind
 import com.wrbycker.os.domain.model.DesktopItemRecord
+import com.wrbycker.os.domain.model.DockConfig
 import com.wrbycker.os.domain.model.DockSlot
 import com.wrbycker.os.domain.model.DockStyle
 import com.wrbycker.os.domain.model.DrawerViewMode
@@ -55,14 +56,16 @@ import com.wrbycker.os.engine.MediaNotificationsBridge
 import com.wrbycker.os.engine.OpenMeteoWeatherClient
 import com.wrbycker.os.engine.RssFeedEngine
 import com.wrbycker.os.engine.SystemTelemetryEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -137,6 +140,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
+    // Declared before init: its coroutines start eagerly on Main.immediate and already use these
+    private var hasUserMutatedConfig = false
+    private val savedConfigLoaded = CompletableDeferred<Unit>()
+    private val isLauncherVisible = MutableStateFlow(false)
+    private var adaptiveInkJob: Job? = null
+
     init {
         appWidgetBridge.startListening()
         observePreferences()
@@ -154,8 +163,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         appWidgetBridge.stopListening()
     }
 
-    private var hasUserMutatedConfig = false
-
     private fun observePreferences() {
         viewModelScope.launch {
             val saved = preferencesStore.configFlow.first()
@@ -171,6 +178,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
                 refreshAdaptiveWallpaperInk(saved, resolved)
             }
+            savedConfigLoaded.complete(Unit)
         }
         viewModelScope.launch {
             preferencesStore.hasPreThemeBackupFlow.collect { hasBackup ->
@@ -200,14 +208,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun startTelemetryTicker() {
         viewModelScope.launch {
-            while (isActive) {
-                delay(20_000L)
-                refreshTelemetryAndCalendar()
+            // Paused while another app is in front; onResumeLauncher() refreshes on return
+            isLauncherVisible.collectLatest { visible ->
+                while (visible) {
+                    delay(20_000L)
+                    refreshTelemetryAndCalendar()
+                }
             }
         }
     }
 
     fun onStartLauncher() {
+        isLauncherVisible.value = true
         appWidgetBridge.startListening()
     }
 
@@ -219,7 +231,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun refreshAdaptiveWallpaperInk(config: LauncherConfig, palette: ResolvedThemePalette) {
-        viewModelScope.launch {
+        adaptiveInkJob?.cancel()
+        adaptiveInkJob = viewModelScope.launch {
             val ink = WallpaperLuminanceAnalyzer.resolveForCurrentBackdrop(
                 context = getApplication(),
                 palette = palette,
@@ -231,6 +244,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onStopLauncher() {
+        isLauncherVisible.value = false
         appWidgetBridge.stopListening()
     }
 
@@ -258,9 +272,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val packs = appCatalog.loadInstalledIconPacks()
             _uiState.update { it.copy(installedApps = apps, iconPacks = packs) }
 
+            // Seeding before the saved layout is read would overwrite it with defaults
+            savedConfigLoaded.await()
             val current = _uiState.value.config
             var updated = current
-            if (current.dockConfig.slots.isEmpty() && apps.isNotEmpty()) {
+            if (!current.dockConfig.customized && current.dockConfig.slots.isEmpty() && apps.isNotEmpty()) {
                 val seededSlots = apps.take(current.dockConfig.slotCount).mapIndexed { index, app ->
                     val swipeApp = apps.getOrNull(index + current.dockConfig.slotCount)?.packageName
                     DockSlot(index = index, primaryPackage = app.packageName, swipeUpPackage = swipeApp)
@@ -296,6 +312,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshWeatherLive(cityOverride: String? = null, forceRefresh: Boolean = false) {
         viewModelScope.launch {
+            savedConfigLoaded.await()
             val city = cityOverride?.takeIf { it.isNotBlank() } ?: _uiState.value.config.manualWeather.city
             val fetched = weatherClient.fetchForCity(city, forceRefresh = forceRefresh) ?: return@launch
             val cfg = _uiState.value.config
@@ -337,15 +354,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private fun persistConfig(newConfig: LauncherConfig) {
         hasUserMutatedConfig = true
-        val resolved = resolveThemePalette(newConfig.activeThemeId, newConfig.customTheme)
-        _uiState.update {
-            it.copy(
-                config = newConfig,
-                palette = resolved,
-                adaptiveInk = WallpaperLuminanceAnalyzer.fromPalette(resolved)
-            )
+        val previous = _uiState.value.config
+        val themeChanged = previous.activeThemeId != newConfig.activeThemeId ||
+            previous.customTheme != newConfig.customTheme
+        if (themeChanged) {
+            val resolved = resolveThemePalette(newConfig.activeThemeId, newConfig.customTheme)
+            _uiState.update {
+                it.copy(
+                    config = newConfig,
+                    palette = resolved,
+                    adaptiveInk = WallpaperLuminanceAnalyzer.fromPalette(resolved)
+                )
+            }
+            refreshAdaptiveWallpaperInk(newConfig, resolved)
+        } else {
+            // Launching an app or typing a note must not decode and re-analyze the wallpaper
+            _uiState.update { it.copy(config = newConfig) }
         }
-        refreshAdaptiveWallpaperInk(newConfig, resolved)
         viewModelScope.launch {
             preferencesStore.saveConfig(newConfig)
         }
@@ -559,10 +584,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         config = restored,
                         palette = resolved,
+                        adaptiveInk = WallpaperLuminanceAnalyzer.fromPalette(resolved),
                         lastAiBlueprint = restored.aiThemeHistory.firstOrNull(),
                         snackbarMessage = "Tema anterior restaurado."
                     )
                 }
+                refreshAdaptiveWallpaperInk(restored, resolved)
             }
         }
     }
@@ -728,12 +755,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         persistConfig(cfg.copy(dockConfig = cfg.dockConfig.copy(style = style)))
     }
 
+    fun editDock(transform: (DockConfig) -> DockConfig) {
+        val cfg = _uiState.value.config
+        val updated = transform(cfg.dockConfig)
+        if (updated != cfg.dockConfig) persistConfig(cfg.copy(dockConfig = updated))
+    }
+
     fun setDockSlotCount(count: Int) {
         val clamped = count.coerceIn(4, 5)
         val cfg = _uiState.value.config
         val apps = _uiState.value.installedApps
         val currentSlots = cfg.dockConfig.slots.toMutableList()
-        while (currentSlots.size < clamped && apps.isNotEmpty()) {
+        while (!cfg.dockConfig.customized && currentSlots.size < clamped && apps.isNotEmpty()) {
             val pkg = apps[currentSlots.size % apps.size].packageName
             currentSlots += DockSlot(currentSlots.size, pkg, apps[(currentSlots.size + 4) % apps.size].packageName)
         }
@@ -1474,7 +1507,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 fontFamilyOverride = blueprint.fontFamily,
                 backdropPatternOverride = blueprint.backdropPattern,
                 cardCornerRadiusDp = blueprint.cardCornerRadiusDp.coerceIn(0, 28),
-                cardBorderWidthDp = blueprint.cardBorderWidthDp.coerceIn(0.5f, 3f),
+                cardBorderWidthDp = blueprint.cardBorderWidthDp.coerceIn(0f, 3f),
                 customWallpaperUri = wallpaperUri,
                 useSystemWallpaper = false
             )

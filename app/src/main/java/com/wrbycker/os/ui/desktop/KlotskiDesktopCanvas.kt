@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -177,10 +178,19 @@ fun KlotskiDesktopCanvas(
         if (draggedRecord != null) {
             val safeColSpan = draggedRecord.rect.colSpan.coerceIn(1, gridCols)
             val safeRowSpan = draggedRecord.rect.rowSpan.coerceIn(1, gridRows)
-            val previewCol = (draggedRecord.rect.col + (dragOffsetXPx / cellStepXPx).roundToInt())
-                .coerceIn(0, (gridCols - safeColSpan).coerceAtLeast(0))
-            val previewRow = (draggedRecord.rect.row + (dragOffsetYPx / cellStepYPx).roundToInt())
-                .coerceIn(0, (gridRows - safeRowSpan).coerceAtLeast(0))
+            // derivedStateOf: recompose when the target cell changes, not on every touch sample
+            val previewCol by remember(draggedRecord, gridCols, cellStepXPx) {
+                derivedStateOf {
+                    (draggedRecord.rect.col + (dragOffsetXPx / cellStepXPx).roundToInt())
+                        .coerceIn(0, (gridCols - safeColSpan).coerceAtLeast(0))
+                }
+            }
+            val previewRow by remember(draggedRecord, gridRows, cellStepYPx) {
+                derivedStateOf {
+                    (draggedRecord.rect.row + (dragOffsetYPx / cellStepYPx).roundToInt())
+                        .coerceIn(0, (gridRows - safeRowSpan).coerceAtLeast(0))
+                }
+            }
             val previewRect = draggedRecord.rect.copy(col = previewCol, row = previewRow)
             val canDrop = KlotskiLayoutEngine.canPlace(
                 candidate = previewRect,
@@ -474,11 +484,14 @@ private fun DesktopItemContent(
                         badgeCount = state.badgeCounts[pkg] ?: 0
                     )
                     if (showLabels) {
+                        // The canvas covers roughly the top 75% of the screen; the analyzer's top band is 28%
+                        val screenFraction = (item.rect.row + 0.5f) / state.config.gridRows.coerceAtLeast(1) * 0.75f
+                        val labelInk = if (screenFraction < 0.28f) adaptiveInk.headerInk else adaptiveInk.clockInk
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = displayLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = adaptiveInk.headerInk,
+                            color = labelInk,
                             textAlign = TextAlign.Center,
                             maxLines = 1
                         )
@@ -676,7 +689,7 @@ private fun KlotskiResizeOverlay(
                         Icon(
                             imageVector = Icons.Default.Category,
                             contentDescription = "Cambiar forma: ${item.widgetShape.label}",
-                            tint = palette.secondaryAccent,
+                            tint = palette.secondaryAccentIcon,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -704,7 +717,7 @@ private fun KlotskiResizeOverlay(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Quitar elemento",
-                        tint = palette.onAccent,
+                        tint = MaterialTheme.colorScheme.onError,
                         modifier = Modifier.size(16.dp)
                     )
                 }

@@ -74,7 +74,7 @@ object ContrastAuditor {
             }
             appendLine("* **Barra de estado:** ${statusBarRec.label} según luminancia real del fondo.")
             if (fixes.isEmpty()) {
-                appendLine("* **Estado general:** Pantalla calibrada sin recortes ni solapamientos.")
+                appendLine("* **Estado general:** Todos los contrastes revisados cumplen WCAG AA.")
             } else {
                 fixes.forEach { fix -> appendLine("* **Ajuste aplicado:** $fix") }
             }

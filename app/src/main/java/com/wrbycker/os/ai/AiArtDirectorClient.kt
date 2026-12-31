@@ -21,7 +21,8 @@ import java.util.concurrent.TimeUnit
 class AiArtDirectorClient(
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        // Thinking models stay silent while they reason, before sending the first byte
+        .readTimeout(90, TimeUnit.SECONDS)
         .build()
 ) {
 
@@ -47,17 +48,18 @@ class AiArtDirectorClient(
                     prompt = "Devuelve exactamente: $prompt",
                     imageBase64Jpeg = null,
                     strictJson = true,
-                    maxOutputTokens = 32
+                    maxOutputTokens = PING_MAX_OUTPUT_TOKENS,
+                    thinkingLevel = PING_THINKING_LEVEL
                 )
                 AiProvider.OPENROUTER -> callOpenRouter(
                     modelId = resolvedModel,
                     apiKey = cleanKey,
                     prompt = "Devuelve exactamente: $prompt",
                     strictJson = true,
-                    maxTokens = 32
+                    maxTokens = PING_MAX_OUTPUT_TOKENS
                 )
             }
-            if (text.isBlank()) error("Respuesta vacía del proveedor.")
+            check(text.isNotBlank()) { "${provider.label} devolvió texto vacío." }
             "Conexión verificada con ${provider.label} ($resolvedModel)."
         }
     }
@@ -81,7 +83,8 @@ class AiArtDirectorClient(
                     prompt = compactPrompt,
                     imageBase64Jpeg = imageBase64Jpeg,
                     strictJson = true,
-                    maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS
+                    maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS,
+                    thinkingLevel = THEME_THINKING_LEVEL
                 )
                 AiProvider.OPENROUTER -> callOpenRouter(
                     modelId = modelId,
@@ -101,14 +104,16 @@ class AiArtDirectorClient(
         prompt: String,
         imageBase64Jpeg: String?,
         strictJson: Boolean,
-        maxOutputTokens: Int
+        maxOutputTokens: Int,
+        thinkingLevel: String
     ): String {
         val cleanModel = normalizeGeminiModelId(modelId)
         val payload = buildGeminiPayload(
             prompt = prompt,
             imageBase64Jpeg = imageBase64Jpeg,
             strictJson = strictJson,
-            maxOutputTokens = maxOutputTokens
+            maxOutputTokens = maxOutputTokens,
+            thinkingLevel = thinkingLevel.takeIf { supportsThinkingLevel(cleanModel) }
         )
         val safeRoute = buildGeminiSafeRoute(cleanModel)
         val url = "https://generativelanguage.googleapis.com$safeRoute?key=$apiKey"
@@ -122,13 +127,7 @@ class AiArtDirectorClient(
             if (!response.isSuccessful) {
                 error("Gemini HTTP ${response.code} ($safeRoute): ${extractErrorMessage(body, apiKey)}")
             }
-            val root = JSONObject(body)
-            return root.getJSONArray("candidates")
-                .getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .optString("text", "")
+            return extractGeminiText(body)
         }
     }
 
@@ -160,11 +159,7 @@ class AiArtDirectorClient(
             if (!response.isSuccessful) {
                 error("OpenRouter HTTP ${response.code} ($safeRoute): ${extractErrorMessage(body, apiKey)}")
             }
-            val root = JSONObject(body)
-            return root.getJSONArray("choices")
-                .getJSONObject(0)
-                .getJSONObject("message")
-                .optString("content", "")
+            return extractOpenRouterText(body)
         }
     }
 
@@ -176,7 +171,73 @@ class AiArtDirectorClient(
     }
 
     companion object {
-        const val DEFAULT_MAX_OUTPUT_TOKENS = 384
+        // The cap covers thinking + answer, so it needs room for both. Only tokens used are billed.
+        const val DEFAULT_MAX_OUTPUT_TOKENS = 16_384
+        const val PING_MAX_OUTPUT_TOKENS = 2_048
+        const val THEME_THINKING_LEVEL = "medium"
+        const val PING_THINKING_LEVEL = "low"
+
+        /** thinkingLevel exists from Gemini 3 on; older or unknown ids keep the server default. */
+        fun supportsThinkingLevel(modelId: String): Boolean {
+            val major = Regex("^gemini-(\\d+)").find(normalizeGeminiModelId(modelId))
+                ?.groupValues?.get(1)?.toIntOrNull()
+            return major != null && major >= 3
+        }
+
+        /**
+         * Joins the answer parts of a generateContent response, skipping thought summaries.
+         * Fails with finishReason and token usage when there is no complete answer.
+         */
+        fun extractGeminiText(body: String): String {
+            val root = parseResponseBody("Gemini", body)
+            val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
+            val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+            val text = buildString {
+                for (i in 0 until (parts?.length() ?: 0)) {
+                    val part = parts?.optJSONObject(i) ?: continue
+                    if (!part.optBoolean("thought", false) && !part.isNull("text")) append(part.optString("text"))
+                }
+            }.trim()
+            val finishReason = candidate?.optString("finishReason").orEmpty()
+            if (text.isNotEmpty() && finishReason != "MAX_TOKENS") return text
+
+            val blockReason = root.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+            val usage = root.optJSONObject("usageMetadata")
+            val details = listOfNotNull(
+                "finishReason=${finishReason.ifBlank { "sin dato" }}",
+                blockReason.takeIf { it.isNotBlank() }?.let { "blockReason=$it" },
+                usage?.let {
+                    "tokens: entrada ${it.optInt("promptTokenCount")}, " +
+                        "pensamiento ${it.optInt("thoughtsTokenCount")}, " +
+                        "respuesta ${it.optInt("candidatesTokenCount")}, " +
+                        "total ${it.optInt("totalTokenCount")}"
+                } ?: "sin usageMetadata"
+            ).joinToString(" · ")
+            error((if (text.isEmpty()) "Gemini no devolvió texto" else "Gemini cortó la respuesta") + " ($details).")
+        }
+
+        fun extractOpenRouterText(body: String): String {
+            val root = parseResponseBody("OpenRouter", body)
+            val choice = root.optJSONArray("choices")?.optJSONObject(0)
+            val message = choice?.optJSONObject("message")
+            val text = if (message == null || message.isNull("content")) "" else message.optString("content").trim()
+            val finishReason = choice?.optString("finish_reason").orEmpty()
+            if (text.isNotEmpty() && finishReason != "length") return text
+
+            val usage = root.optJSONObject("usage")
+            error(
+                (if (text.isEmpty()) "OpenRouter no devolvió texto" else "OpenRouter cortó la respuesta") +
+                    " (finish_reason=${finishReason.ifBlank { "sin dato" }}" +
+                    (usage?.let { " · tokens: respuesta ${it.optInt("completion_tokens")}, total ${it.optInt("total_tokens")}" } ?: "") +
+                    ")."
+            )
+        }
+
+        private fun parseResponseBody(providerName: String, body: String): JSONObject {
+            check(body.isNotBlank()) { "$providerName respondió sin contenido." }
+            return runCatching { JSONObject(body) }
+                .getOrElse { error("$providerName respondió con un formato que no es JSON.") }
+        }
 
         fun normalizeGeminiModelId(rawModelId: String): String {
             var cleaned = rawModelId.trim().trimStart('/')
@@ -201,8 +262,8 @@ class AiArtDirectorClient(
             return """
 Genera un JSON estricto para un tema de launcher Android (WCAG AA >= 4.5:1).
 Claves exactas:
-{"themeName":"string<=28","basePreset":"PORCELAIN_GLASS|WRBYCKER_AMOLED|LIQUID_STUDIO_HEX|SPATIAL_CARBON|GLASS_PASTEL","backgroundHex":"#RRGGBB","surfaceHex":"#RRGGBB","accentHex":"#RRGGBB","secondaryAccentHex":"#RRGGBB","fontFamily":"SPACE_GROTESK|PLUS_JAKARTA|JETBRAINS_MONO|SILKSCREEN","backdropPattern":"SOLID_POLED|MICRO_DOT|PIXEL_GRID|SUBTLE_GRADIENT","cardCornerRadiusDp":0-28,"cardBorderWidthDp":0.5-3.0,"iconStyleMode":"COLOR|MONOCHROME|OUTLINE","iconShape":"CIRCLE|SQUIRCLE|ROUNDED_SQUARE"}
-Reglas: si piden "pixel" usa fontFamily="SILKSCREEN", backdropPattern="PIXEL_GRID" y cardCornerRadiusDp<=4.
+{"themeName":"string<=28","basePreset":"PORCELAIN_GLASS|WRBYCKER_AMOLED|LIQUID_STUDIO_HEX|SPATIAL_CARBON|GLASS_PASTEL","backgroundHex":"#RRGGBB","surfaceHex":"#RRGGBB","accentHex":"#RRGGBB","secondaryAccentHex":"#RRGGBB","fontFamily":"SPACE_GROTESK|PLUS_JAKARTA|JETBRAINS_MONO|SILKSCREEN","backdropPattern":"SOLID_POLED|MICRO_DOT|PIXEL_GRID|SUBTLE_GRADIENT","cardCornerRadiusDp":0-28,"cardBorderWidthDp":0-3.0,"iconStyleMode":"COLOR|MONOCHROME|OUTLINE","iconShape":"CIRCLE|SQUIRCLE|ROUNDED_SQUARE"}
+Reglas: si piden "pixel" usa fontFamily="SILKSCREEN", backdropPattern="PIXEL_GRID" y cardCornerRadiusDp<=4. Si piden "sin bordes" usa cardBorderWidthDp=0.
 Solicitud: $cleanBrief
             """.trimIndent()
         }
@@ -211,7 +272,8 @@ Solicitud: $cleanBrief
             prompt: String,
             imageBase64Jpeg: String? = null,
             strictJson: Boolean = true,
-            maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS
+            maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS,
+            thinkingLevel: String? = null
         ): JSONObject {
             val parts = JSONArray().apply {
                 put(JSONObject().put("text", prompt))
@@ -228,7 +290,12 @@ Solicitud: $cleanBrief
             }
             val genConfig = JSONObject()
                 .put("maxOutputTokens", maxOutputTokens)
-                .put("temperature", 0.4)
+            if (thinkingLevel != null) {
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
+            } else {
+                // Thinking models tune sampling themselves; Gemini 4 ignores temperature
+                genConfig.put("temperature", 0.4)
+            }
             if (strictJson) {
                 genConfig.put("responseMimeType", "application/json")
             }
@@ -270,8 +337,11 @@ Solicitud: $cleanBrief
         fun parseThemeBlueprintJson(raw: String, userBrief: String = ""): AiThemeBlueprint {
             val start = raw.indexOf('{')
             val end = raw.lastIndexOf('}')
-            val jsonSlice = if (start >= 0 && end > start) raw.substring(start, end + 1) else raw
-            val obj = JSONObject(jsonSlice)
+            check(start >= 0 && end > start) {
+                if (raw.isBlank()) "El modelo no devolvió ningún tema." else "El modelo no devolvió un tema en JSON."
+            }
+            val obj = runCatching { JSONObject(raw.substring(start, end + 1)) }
+                .getOrElse { error("El modelo devolvió un tema con JSON incompleto o inválido.") }
 
             val wantsPixel = userBrief.contains("pixel", ignoreCase = true) ||
                 userBrief.contains("8-bit", ignoreCase = true) ||
@@ -294,9 +364,13 @@ Solicitud: $cleanBrief
             val parsedRadius = obj.optInt("cardCornerRadiusDp", if (wantsPixel) 2 else 22).coerceIn(0, 28)
             val cardRadius = if (wantsPixel) parsedRadius.coerceAtMost(4) else parsedRadius
 
-            val parsedBorder = obj.optDouble("cardBorderWidthDp", if (wantsPixel) 2.0 else 1.0)
-                .toFloat()
-                .coerceIn(0.5f, 3.0f)
+            val parsedBorder = if (asksForNoBorder(userBrief)) {
+                0f
+            } else {
+                obj.optDouble("cardBorderWidthDp", if (wantsPixel) 2.0 else 1.0)
+                    .toFloat()
+                    .coerceIn(0f, 3.0f)
+            }
 
             val iconStyleMode = runCatching {
                 val rawStyle = obj.optString("iconStyleMode", "").trim().uppercase()
@@ -335,6 +409,11 @@ Solicitud: $cleanBrief
                 createdAtEpochMs = System.currentTimeMillis()
             )
         }
+
+        /** "sin bordes" means no outline; "sin bordes redondos" only talks about the corner shape. */
+        private fun asksForNoBorder(userBrief: String): Boolean =
+            Regex("\\bsin\\s+(?:los\\s+|ning[uú]n\\s+)?bordes?\\b(?!\\s+(?:muy\\s+)?(?:redond|curv|rect))", RegexOption.IGNORE_CASE)
+                .containsMatchIn(userBrief)
 
         private fun sanitizeHex(raw: String?, fallback: String): String {
             val cleaned = raw?.trim()?.removePrefix("#").orEmpty()

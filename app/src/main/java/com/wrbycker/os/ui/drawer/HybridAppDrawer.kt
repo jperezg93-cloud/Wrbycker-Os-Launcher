@@ -56,7 +56,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +81,7 @@ import com.wrbycker.os.domain.model.DrawerViewMode
 import com.wrbycker.os.domain.model.InstalledAppInfo
 import com.wrbycker.os.engine.IconPipelineEngine
 import com.wrbycker.os.ui.components.WrbyckerAppIcon
+import com.wrbycker.os.ui.components.WrbyckerTextButton
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -120,6 +120,11 @@ fun HybridAppDrawer(
         else state.installedApps.filter {
             it.label.contains(filterText.trim(), ignoreCase = true)
         }
+    }
+
+    val appsByPackage = remember(state.installedApps) {
+        // Reversed so the first activity of a package wins, as in the visible list
+        state.installedApps.asReversed().associateBy { it.packageName }
     }
 
     val azGridState = rememberLazyGridState()
@@ -238,9 +243,7 @@ fun HybridAppDrawer(
                 modifier = Modifier.weight(1f)
             ) {
                 items(categories, key = { it.id }) { cat ->
-                    val appsInCat = cat.packageNames.mapNotNull { pkg ->
-                        state.installedApps.find { it.packageName == pkg }
-                    }
+                    val appsInCat = remember(cat, appsByPackage) { cat.packageNames.mapNotNull(appsByPackage::get) }
                     WrbyckerCardContainer(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier
@@ -382,10 +385,10 @@ fun HybridAppDrawer(
                             Text(
                                 text = letter,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp),
-                                    lineHeight = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp)
+                                    fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                    lineHeight = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)
                                 ),
-                                color = if (isCurrent) palette.primaryAccent else palette.onBackground.copy(alpha = 0.65f)
+                                color = if (isCurrent) palette.primaryAccentText else palette.onBackground.copy(alpha = 0.65f)
                             )
                         }
                     }
@@ -419,7 +422,7 @@ fun HybridAppDrawer(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedAppForMenu = null }) { Text("Cerrar") }
+                WrbyckerTextButton(onClick = { selectedAppForMenu = null }) { Text("Cerrar") }
             }
         )
     }
@@ -441,13 +444,13 @@ fun HybridAppDrawer(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                WrbyckerTextButton(onClick = {
                     onRenameCategory(cat.id, name)
                     editingCategory = null
                 }) { Text("Guardar") }
             },
             dismissButton = {
-                TextButton(onClick = { editingCategory = null }) { Text("Cancelar") }
+                WrbyckerTextButton(onClick = { editingCategory = null }) { Text("Cancelar") }
             }
         )
     }
@@ -469,13 +472,13 @@ fun HybridAppDrawer(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                WrbyckerTextButton(onClick = {
                     onCreateCategory(newName)
                     showCreateCategory = false
                 }) { Text("Crear") }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateCategory = false }) { Text("Cancelar") }
+                WrbyckerTextButton(onClick = { showCreateCategory = false }) { Text("Cancelar") }
             }
         )
     }

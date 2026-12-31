@@ -16,11 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -57,10 +60,9 @@ fun WrbyckerBackdrop(
     palette: ResolvedThemePalette,
     customWallpaperUri: String?,
     useSystemWallpaper: Boolean,
-    parallaxProgress: Float = 0f,
+    parallaxProgress: () -> Float = { 0f },
     modifier: Modifier = Modifier
 ) {
-    val safeParallax = parallaxProgress.coerceIn(-1f, 1f)
     val adaptiveInk = LocalAdaptiveWallpaperInk.current
     Box(
         modifier = modifier
@@ -120,6 +122,7 @@ fun WrbyckerBackdrop(
                     .fillMaxSize()
                     .clipToBounds()
             ) {
+                val safeParallax = parallaxProgress().coerceIn(-1f, 1f)
                 val cA = palette.background.toArgb()
                 val cB = palette.backgroundSecondary.toArgb()
                 val acc = palette.primaryAccent.toArgb()
@@ -160,11 +163,14 @@ fun WrbyckerBackdrop(
                 }
             }
         } else {
+            val dotGrid = remember { DotGridCache() }
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
             ) {
+                // Read in the draw phase so paging only redraws this layer, never recomposes
+                val safeParallax = parallaxProgress().coerceIn(-1f, 1f)
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(palette.background, palette.backgroundSecondary)
@@ -174,25 +180,26 @@ fun WrbyckerBackdrop(
                     BackdropPattern.MICRO_DOT_POLED -> {
                         val step = 28.dp.toPx()
                         val dotColor = palette.onBackground.copy(alpha = 0.08f)
-                        var y = step / 2f
-                        while (y < size.height) {
-                            var x = step / 2f
-                            while (x < size.width) {
-                                drawCircle(color = dotColor, radius = 1.2.dp.toPx(), center = Offset(x, y))
-                                x += step
-                            }
-                            y += step
-                        }
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    palette.primaryAccent.copy(alpha = 0.22f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * (0.8f - safeParallax * 0.1f), size.height * 0.22f),
-                                radius = size.width * 0.65f
-                            )
+                        drawPoints(
+                            points = dotGrid.pointsFor(size, step),
+                            pointMode = PointMode.Points,
+                            color = dotColor,
+                            strokeWidth = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round
                         )
+                        // On a pure black pOLED backdrop the glow would keep a third of the panel lit
+                        if (!palette.isPureBlackBackdrop) {
+                            drawRect(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        palette.primaryAccent.copy(alpha = 0.22f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(size.width * (0.8f - safeParallax * 0.1f), size.height * 0.22f),
+                                    radius = size.width * 0.65f
+                                )
+                            )
+                        }
                     }
 
                     BackdropPattern.FLUTED_DAY, BackdropPattern.GLASS_PASTEL -> {
@@ -260,7 +267,8 @@ fun WrbyckerBackdrop(
                     }
 
                     BackdropPattern.SUBTLE_GRADIENT -> {
-                        drawCircle(
+                        // drawRect, not drawCircle: a default circle clips the glow into a visible disc
+                        drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     palette.primaryAccent.copy(alpha = 0.20f),
@@ -270,7 +278,7 @@ fun WrbyckerBackdrop(
                                 radius = size.width * 0.72f
                             )
                         )
-                        drawCircle(
+                        drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     palette.secondaryAccent.copy(alpha = 0.14f),
@@ -283,7 +291,7 @@ fun WrbyckerBackdrop(
                     }
 
                     BackdropPattern.DYNAMIC_WALLPAPER -> {
-                        drawCircle(
+                        drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     palette.primaryAccent.copy(alpha = 0.26f),
@@ -297,6 +305,32 @@ fun WrbyckerBackdrop(
                 }
             }
         }
+    }
+}
+
+/** Dot positions only change with the canvas size, so they are computed once and drawn in one call. */
+private class DotGridCache {
+    private var cachedSize = Size.Unspecified
+    private var cachedStep = 0f
+    private var points: List<Offset> = emptyList()
+
+    fun pointsFor(size: Size, step: Float): List<Offset> {
+        if (size != cachedSize || step != cachedStep) {
+            points = buildList {
+                var y = step / 2f
+                while (y < size.height) {
+                    var x = step / 2f
+                    while (x < size.width) {
+                        add(Offset(x, y))
+                        x += step
+                    }
+                    y += step
+                }
+            }
+            cachedSize = size
+            cachedStep = step
+        }
+        return points
     }
 }
 
@@ -344,7 +378,11 @@ fun WrbyckerCardContainer(
         modifier = modifier
             .clip(resolvedShape)
             .background(bgColor, resolvedShape)
-            .border(resolvedBorderWidth, border, resolvedShape),
+            // border(0.dp) still draws a 1px hairline, so a borderless theme must skip it
+            .then(
+                if (resolvedBorderWidth > 0.dp) Modifier.border(resolvedBorderWidth, border, resolvedShape)
+                else Modifier
+            ),
         content = content
     )
 }
