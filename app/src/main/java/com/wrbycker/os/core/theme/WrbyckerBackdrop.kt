@@ -189,7 +189,7 @@ fun WrbyckerBackdrop(
                         )
                         // On a pure black pOLED backdrop the glow would keep a third of the panel lit
                         if (!palette.isPureBlackBackdrop) {
-                            drawCircle(
+                            drawRect(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
                                         palette.primaryAccent.copy(alpha = 0.22f),
@@ -267,7 +267,8 @@ fun WrbyckerBackdrop(
                     }
 
                     BackdropPattern.SUBTLE_GRADIENT -> {
-                        drawCircle(
+                        // drawRect, not drawCircle: a default circle clips the glow into a visible disc
+                        drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     palette.primaryAccent.copy(alpha = 0.20f),
@@ -277,7 +278,7 @@ fun WrbyckerBackdrop(
                                 radius = size.width * 0.72f
                             )
                         )
-                        drawCircle(
+                        drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     palette.secondaryAccent.copy(alpha = 0.14f),
@@ -290,7 +291,7 @@ fun WrbyckerBackdrop(
                     }
 
                     BackdropPattern.DYNAMIC_WALLPAPER -> {
-                        drawCircle(
+                        drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     palette.primaryAccent.copy(alpha = 0.26f),

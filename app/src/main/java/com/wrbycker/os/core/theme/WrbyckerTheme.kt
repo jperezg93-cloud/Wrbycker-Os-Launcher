@@ -165,6 +165,13 @@ fun buildWrbyckerTypography(
             fontSize = 22.sp,
             lineHeight = 28.sp
         ),
+        // Material dialogs take their title from headlineSmall
+        headlineSmall = TextStyle(
+            fontFamily = displayFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp
+        ),
         titleMedium = TextStyle(
             fontFamily = displayFont,
             fontWeight = FontWeight.SemiBold,
