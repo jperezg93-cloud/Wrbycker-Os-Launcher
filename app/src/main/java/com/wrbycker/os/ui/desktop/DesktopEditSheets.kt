@@ -323,7 +323,7 @@ fun DesktopEditToolbar(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.onSurfaceMuted,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
