@@ -172,8 +172,18 @@ jobs:
           else
             NOTES_ARGS=(--generate-notes)
           fi
-          gh release create "${GITHUB_REF_NAME}" \
-            "${ASSETS[@]}" \
-            "${NOTES_ARGS[@]}" \
-            --title "wrbycker OS ${GITHUB_REF_NAME}" \
-            --verify-tag
+          if gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+            # The release was started from the GitHub website: complete it.
+            gh release upload "${GITHUB_REF_NAME}" "${ASSETS[@]}" --clobber
+            if [ -f dist/notes.md ]; then
+              gh release edit "${GITHUB_REF_NAME}" \
+                --title "wrbycker OS ${GITHUB_REF_NAME}" \
+                --notes-file dist/notes.md
+            fi
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              "${ASSETS[@]}" \
+              "${NOTES_ARGS[@]}" \
+              --title "wrbycker OS ${GITHUB_REF_NAME}" \
+              --verify-tag
+          fi
